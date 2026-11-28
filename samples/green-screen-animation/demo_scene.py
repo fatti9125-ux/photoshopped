@@ -32,9 +32,10 @@ def shadow(canvas, cx, rx):
 
 def pose_img(ch, p, f, talking, lips, boff):
     img = ch.face(p, lips, blink_state(f, boff))
-    head = 1.2 * math.sin(2 * math.pi * f / 180) + (2.2 * math.sin(2 * math.pi * f / 14) if talking else 0)
+    # same body motion whether talking or idle: only the mouth sprites change
+    head = 1.5 * math.sin(2 * math.pi * f / 180)
     breath = ch.poses[p]['H'] * 0.006 * (0.5 - 0.5 * math.cos(2 * math.pi * f / 90))
-    out = ch.warp(p, img, head_deg=head, breath=breath, head_dy=1.5 * abs(math.sin(2 * math.pi * f / 14)) if talking else 0)
+    out = ch.warp(p, img, head_deg=head, breath=breath)
     return out, ch.poses[p]['H'] - bottom(ch.poses[p]['img'])
 
 def lips_for(ranges, n, seed):

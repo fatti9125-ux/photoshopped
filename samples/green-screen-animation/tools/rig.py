@@ -72,19 +72,24 @@ class Character:
         self.walk = self._prep_walk()
 
     def _fix_mouths(self):
-        """mouth centre relative to the eyes (in eye-distance units) must agree across poses; outliers snap to the median."""
+        """Mouth position must agree across poses (measured relative to the eyes, in eye-distance units).
+        The gesture pose is drawn with an OPEN mouth whose centre sits lower than the lips, so it always takes the
+        closed-lip position from the other poses; the drawn open mouth is still erased where it really is (orig_c)."""
         rel = {}
         for p in POSES:
             r = self.rig[p]; L, R, M = r['eyeL'], r['eyeR'], r['mouth']
             ex = ((L['x0'] + L['x1']) / 2 + (R['x0'] + R['x1']) / 2) / 2; ey = ((L['y0'] + L['y1']) / 2 + (R['y0'] + R['y1']) / 2) / 2
             d = (R['x0'] + R['x1']) / 2 - (L['x0'] + L['x1']) / 2
-            rel[p] = (((M['x0'] + M['x1']) / 2 - ex) / d, ((M['y0'] + M['y1']) / 2 - ey) / d, ex, ey, d)
-        mx = np.median([v[0] for v in rel.values()]); my = np.median([v[1] for v in rel.values()])
-        for p, (rx, ry, ex, ey, d) in rel.items():
-            if abs(rx - mx) > 0.22 or abs(ry - my) > 0.22:
-                M = self.rig[p]['mouth']; w = M['x1'] - M['x0']; h = max(2, M['y1'] - M['y0'])
+            M['orig_c'] = [(M['x0'] + M['x1']) / 2, (M['y0'] + M['y1']) / 2]
+            rel[p] = (((M['x0'] + M['x1']) / 2 - ex) / d, ((M['y0'] + M['y1']) / 2 - ey) / d, (M['x1'] - M['x0']) / d, ex, ey, d, M.get('how', ''))
+        closed = [p for p in ('stand_neutral', 'sit_floor', 'sit_sofa') if rel[p][6].startswith('lips')]
+        if len(closed) < 2: return            # moustached faces: mouth is anchored under the moustache instead
+        mx = np.median([rel[p][0] for p in closed]); my = np.median([rel[p][1] for p in closed]); mw = np.median([rel[p][2] for p in closed])
+        for p, (rx, ry, rw, ex, ey, d, how) in rel.items():
+            if p == 'stand_talk' or abs(rx - mx) > 0.12 or abs(ry - my) > 0.12:
+                M = self.rig[p]['mouth']; w = mw * d; h = max(2, M['y1'] - M['y0'])
                 cx, cy = ex + mx * d, ey + my * d
-                self.rig[p]['mouth'] = dict(x0=cx - w / 2, x1=cx + w / 2, y0=cy - h / 2, y1=cy + h / 2, how=M.get('how', 'geometry') + '+snapped')
+                self.rig[p]['mouth'] = dict(x0=cx - w / 2, x1=cx + w / 2, y0=cy - h / 2, y1=cy + h / 2, how='lips+anchored', orig_c=M['orig_c'])
 
     # ---------------- per-pose preparation ----------------
     def _prep_pose(self, p, eyes):
@@ -113,25 +118,27 @@ class Character:
         # clean face: remove the drawn mouth so smaller sprites leave no remnants
         mw = rest.shape[1] * km; mh = max(rest.shape[0] * km, mw * 0.35)
         yy, xx = np.mgrid[0:H, 0:W]
-        hole = ((((xx - mc[0]) / (mw * 0.72)) ** 2 + ((yy - mc[1]) / (mh * 1.25)) ** 2) < 1) & (yy > mc[1] - mh * 1.0)
         dark = img[..., :3].max(-1) < 75
-        # the drawn mouth may be bigger (open mouth on the talking pose): take every non-skin pixel near it
         skin = np.array(r.get('skin', [230, 180, 150]), np.float32)
         nonskin = np.sqrt(((img[..., :3] - skin) ** 2).sum(-1)) > 60
-        near = (((xx - mc[0]) / (mw * 0.95)) ** 2 + ((yy - mc[1]) / (mw * 0.55)) ** 2 < 1) & (yy > mc[1] - mw * 0.20)
-        hole = hole | ndimage.binary_dilation(near & nonskin & (img[..., 3] > 200), iterations=2) & near
-        # every lip-coloured pixel around the mouth (big open-mouth lips on the talking pose)
         lipc = np.array(self.rig.get('lip_colour', [200, 30, 40]), np.float32)
-        around = ((xx - mc[0]) / (mw * 1.15)) ** 2 + ((yy - mc[1]) / (mw * 0.8)) ** 2 < 1
-        lipm = around & (np.sqrt(((img[..., :3] - lipc) ** 2).sum(-1)) < 85) & (img[..., 3] > 200)
-        hole = hole | (ndimage.binary_dilation(lipm, iterations=3) & around)
+        hole = np.zeros((H, W), bool)
+        centres = [mc] + ([tuple(M['orig_c'])] if M.get('orig_c') and M.get('how', '').endswith('anchored') else [])
+        for c0 in centres:   # erase the drawn mouth both where the sprite goes and where the sheet drew it
+            hole |= ((((xx - c0[0]) / (mw * 0.72)) ** 2 + ((yy - c0[1]) / (mh * 1.25)) ** 2) < 1) & (yy > c0[1] - mh * 1.0)
+            # the drawn mouth may be bigger (open mouth on the gesture pose): every non-skin pixel near it
+            near = (((xx - c0[0]) / (mw * 0.95)) ** 2 + ((yy - c0[1]) / (mw * 0.55)) ** 2 < 1) & (yy > c0[1] - mw * 0.20)
+            hole |= ndimage.binary_dilation(near & nonskin & (img[..., 3] > 200), iterations=2) & near
+            around = ((xx - c0[0]) / (mw * 1.15)) ** 2 + ((yy - c0[1]) / (mw * 0.8)) ** 2 < 1
+            lipm = around & (np.sqrt(((img[..., :3] - lipc) ** 2).sum(-1)) < 85) & (img[..., 3] > 200)
+            hole |= ndimage.binary_dilation(lipm, iterations=3) & around
         # moustache overlay: dark hair pixels around/above the mouth, redrawn (soft edge) over the mouth sprite
         mo_reg = (np.abs(xx - mc[0]) < mw * 1.3) & (yy > mc[1] - dist * 0.45) & (yy < mc[1] + mh * 0.9) & (img[..., 3] > 200)
         mx = img[..., :3].max(-1); mn = img[..., :3].min(-1)
         hairness = np.maximum(np.clip((115 - mx) / 45, 0, 1),                                   # black moustache
-                              np.clip((22 - (mx - mn)) / 8, 0, 1) * (mx > 120) * (yy < mc[1] - mh * 0.1))   # grey moustache
+                              np.clip((34 - (mx - mn)) / 10, 0, 1) * (mx > 120) * (yy < mc[1] - mh * 0.1))   # grey moustache
         must = img.copy(); must[..., 3] = np.where(mo_reg, hairness * 255, 0)
-        has_moustache = (must[..., 3] > 128).sum() > dist * dist * 0.05
+        has_moustache = ((must[..., 3] > 128) & (yy < mc[1] - mh * 0.1)).sum() > dist * dist * 0.05   # hair ABOVE the mouth
         fill = hole & (img[..., 3] > 200)
         if has_moustache: fill = fill | (mo_reg & (hairness > 0.3))     # repaint skin under the moustache too (no dark bleed)
         clean = diffuse_fill(img, fill)

@@ -1,7 +1,7 @@
 """Render green-screen animation clips for one character (1920x1080, 30 fps, #00FF00 backdrop).
 
 Usage: python3 render_clips.py <parts_dir> <out_dir> [clip ...]
-Clips: idle_breathing, talking_standing, walk_cycle_inplace, walk_across, sit_floor_talking, sit_sofa_talking
+Clips: {standing,gesture,floor_sit,sofa_sit}_{idle,talking} (matched pairs), walk_cycle_inplace, walk_across
 """
 import sys, os, math, subprocess, zlib
 import numpy as np
@@ -39,34 +39,23 @@ def main(parts, out, clips):
     def put_pose(w, p, img, cx=OW / 2):
         P = ch.poses[p]; w.put(img, cx, FLOOR + (P['H'] - bottom_of(P['img'])) * SCALE)
 
-    def talk_clip(name, poses_by_frame, n, talk_ranges):
-        lips = ['REST'] * n
-        for a, b in talk_ranges:
-            seg = lip_track(b - a, seed + a); lips[a:b] = seg
-        w = Writer(f'{out}/{cid}_{name}.mp4')
-        for f in range(n):
-            p = poses_by_frame(f); talking = lips[f] != 'REST' or any(a <= f < b for a, b in talk_ranges)
-            img = face(p, lips[f], blink_state(f, boff))
-            head = 1.2 * math.sin(2 * math.pi * f / 180) + (2.2 * math.sin(2 * math.pi * f / 14) if talking else 0)
+    # ---- matched idle / talking pairs: identical body motion, only the lips differ ----
+    POSITIONS = {'standing': 'stand_neutral', 'gesture': 'stand_talk', 'floor_sit': 'sit_floor', 'sofa_sit': 'sit_sofa'}
+    N = 180                                    # 6 s seamless loop: breath 3 s, head drift 6 s, blink every 2 s
+    lips_loop = lip_track(N, seed, start=6, end=N - 6)   # starts and ends on REST so the talking loop is seamless too
+    for name, p in POSITIONS.items():
+        want = [k for k in (f'{name}_idle', f'{name}_talking') if k in clips]
+        if not want: continue
+        writers = {k: Writer(f'{out}/{cid}_{k}.mp4') for k in want}
+        for f in range(N):
+            eye = blink_state(f, boff)
+            head = 1.5 * math.sin(2 * math.pi * f / 180)
             breath = ch.poses[p]['H'] * 0.006 * (0.5 - 0.5 * math.cos(2 * math.pi * f / 90))
-            img = ch.warp(p, img, head_deg=head, breath=breath, head_dy=(1.5 * abs(math.sin(2 * math.pi * f / 14)) if talking else 0))
-            put_pose(w, p, img)
-        w.close()
+            for k, w in writers.items():
+                mouth = lips_loop[f] if k.endswith('_talking') else 'REST'
+                put_pose(w, p, ch.warp(p, face(p, mouth, eye), head_deg=head, breath=breath))
+        for w in writers.values(): w.close()
 
-    if 'idle_breathing' in clips:      # 6 s seamless loop: breath 3 s, drift 6 s, blink every 2 s
-        w = Writer(f'{out}/{cid}_idle_breathing.mp4')
-        for f in range(180):
-            p = 'stand_neutral'; img = face(p, 'REST', blink_state(f, boff))
-            breath = ch.poses[p]['H'] * 0.006 * (0.5 - 0.5 * math.cos(2 * math.pi * f / 90))
-            img = ch.warp(p, img, head_deg=1.5 * math.sin(2 * math.pi * f / 180), breath=breath)
-            put_pose(w, p, img)
-        w.close()
-    if 'talking_standing' in clips:    # neutral talk -> gesture pose (sprite swap) -> back to listening
-        talk_clip('talking_standing', lambda f: 'stand_talk' if 50 <= f < 150 else 'stand_neutral', 180, [(8, 165)])
-    if 'sit_floor_talking' in clips:
-        talk_clip('sit_floor_talking', lambda f: 'sit_floor', 180, [(10, 80), (95, 170)])
-    if 'sit_sofa_talking' in clips:
-        talk_clip('sit_sofa_talking', lambda f: 'sit_sofa', 180, [(10, 80), (95, 170)])
     if 'walk_cycle_inplace' in clips or 'walk_across' in clips:
         P = ch.poses['stand_neutral']; H = P['H']
         step = 2 * 0.45 * H * math.sin(math.radians(14)) * SCALE      # stride length in output pixels
@@ -83,5 +72,5 @@ def main(parts, out, clips):
     print(cid, 'done', ch.walk['mode'])
 
 if __name__ == '__main__':
-    allc = ['idle_breathing', 'talking_standing', 'walk_cycle_inplace', 'walk_across', 'sit_floor_talking', 'sit_sofa_talking']
+    allc = [f'{p}_{k}' for p in ('standing', 'gesture', 'floor_sit', 'sofa_sit') for k in ('idle', 'talking')] + ['walk_cycle_inplace', 'walk_across']
     main(sys.argv[1], sys.argv[2], sys.argv[3:] or allc)

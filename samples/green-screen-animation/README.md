@@ -6,17 +6,22 @@ Timing follows the clip analysis in `.claude/skills/hindi-cartoon-animation/SKIL
 
 ## Clips per character (`clips/<ID>_<clip>.mp4`, 1920×1080, 30 fps, #00FF00 backdrop)
 
-| Clip | Length | What it shows |
+Every position has a **matched idle / talking pair**. Both clips use exactly the same body animation, frame for frame:
+breathing every 3 s, a slow head drift and a blink every 2 s. Only the lips differ, so you can cut between idle and talking on any frame.
+Each pair is a seamless 6 s loop, and the talking loop starts and ends on the REST mouth.
+
+| Position | Idle clip | Talking clip |
 |---|---|---|
-| `idle_breathing` | 6 s, seamless loop | standing, breathing lift every 3 s, slow head drift, blink every 2 s |
-| `talking_standing` | 6 s | talks in the neutral pose, swaps to the gesture pose (0:01.7–0:05) like the clips' sprite swaps, then listens |
-| `walk_cycle_inplace` | 2 s, seamless loop | walk in place for compositing over a scrolling background (treadmill walk) |
-| `walk_across` | 6 s | walks across the frame from right to left |
-| `sit_floor_talking` | 6 s | cross-legged on the floor, two talking phrases, breathing, blinks |
-| `sit_sofa_talking` | 6 s | sofa-style seated pose (put your own sofa/charpai behind it), talking |
+| Standing (neutral pose) | `standing_idle` | `standing_talking` |
+| Standing with hand gesture (sheet's talking pose) | `gesture_idle` | `gesture_talking` |
+| Sitting cross-legged on the floor | `floor_sit_idle` | `floor_sit_talking` |
+| Sofa-style sitting (place your own sofa or charpai behind) | `sofa_sit_idle` | `sofa_sit_talking` |
+
+Walking: `walk_cycle_inplace` is a 2 s loop for a scrolling background, and `walk_across` is 6 s walking right to left.
 
 Animation rules used:
-- **Talking:** mouth sprites held 4–6 frames, REST at phrase breaks (~1 s), 2° head nod while speaking.
+- **Talking:** mouth sprites held 4–6 frames, REST at phrase breaks (~1 s). The mouth is anchored on the lip line measured from the
+  closed-lip poses. This includes the gesture pose, where the sheet draws an open mouth lower on the face.
 - **Blink:** 7 frames (half, half, closed ×3, half, half), every ~2 s, with a different offset per character.
 - **Breathing:** torso and head lift about 0.6 % of body height, 3 s cycle. Hips and legs stay locked when seated.
 - **Walk:** 15 frames per step and a 30-frame cycle, with the body rising at the passing position.
@@ -36,16 +41,16 @@ a walk-in, idle, a two-shot with a push-in and gesture swaps, then both talking 
    - **Moustaches:** black or grey moustaches are redrawn on top of the mouth.
    - **Eyes:** blink sprites are fitted per eye, so the far eye in 3/4 view is narrower.
    - **Motion:** a head-sway and breathing warp, plus the walk rig.
-4. `render_clips.py`: renders the six clips. `../demo_scene.py` renders the composited demo.
+4. `render_clips.py`: renders the 4 idle/talking pairs and the 2 walk clips. `../demo_scene.py` renders the composited demo.
 
 ```bash
 python3 tools/parse_sheet.py F01_sheet_8K.webp parts/F01
 python3 tools/find_face.py parts/F01
-python3 tools/render_clips.py parts/F01 clips            # all six clips
+python3 tools/render_clips.py parts/F01 clips            # all ten clips
 python3 demo_scene.py parts ../real-characters-courtyard/courtyard_plate_clean.png demo.mp4
 ```
 
 Known limits:
 - Arms don't swing during walks. Only the legs or saree hem move, which matches how the rigs in the clips often walk.
-- Gestures are whole-pose swaps (neutral ↔ talk pose), not a separately animated arm.
+- The gesture pose is its own position (its own idle and talking pair), not an animated arm raise.
 - The lying poses (awake/asleep) are cut out in `parts/` but not animated yet.
