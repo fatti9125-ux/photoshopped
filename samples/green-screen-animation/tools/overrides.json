@@ -1,0 +1,4 @@
+{
+  "_doc": "Per-character fixes. match_pose_lips: the sheet's mouth sprites are a different shade/size from the lips drawn on the body poses, so re-measure the lips with the pose's own colour and recolour the sprites to match.",
+  "F02": {"match_pose_lips": true}
+}

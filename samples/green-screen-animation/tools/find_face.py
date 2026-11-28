@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+OVR = {}
 POSES = ['stand_neutral', 'stand_talk', 'sit_floor', 'sit_sofa']
 HEAD_FRAC = {'stand_neutral': 0.22, 'stand_talk': 0.22, 'sit_floor': 0.36, 'sit_sofa': 0.30}
 
@@ -83,7 +84,7 @@ def find_eyes(im, frac):
 def lip_colour(mrest):
     a = mrest[..., 3] > 200; return np.median(mrest[..., :3][a], axis=0)
 
-def find_mouth(im, eyes, lipc):
+def find_mouth(im, eyes, lipc, skin=None, match_pose=False):
     """Lip-coloured blob in a window under the nose; for moustached men fall back to just under the moustache."""
     L, R = eyes
     lc = ((L['x0'] + L['x1']) / 2, (L['y0'] + L['y1']) / 2); rc = ((R['x0'] + R['x1']) / 2, (R['y0'] + R['y1']) / 2)
@@ -98,7 +99,24 @@ def find_mouth(im, eyes, lipc):
             sl = ndimage.find_objects(lab)[k - 1]
             mx_ = x0 + (sl[1].start + sl[1].stop) / 2
             if abs(mx_ - (lc[0] + rc[0]) / 2) < dist * 0.45 and (sl[1].stop - sl[1].start) < dist * 1.1:
-                return dict(x0=x0 + sl[1].start, y0=y0 + sl[0].start, x1=x0 + sl[1].stop, y1=y0 + sl[0].stop, how='lips')
+                box = dict(x0=x0 + sl[1].start, y0=y0 + sl[0].start, x1=x0 + sl[1].stop, y1=y0 + sl[0].stop, how='lips')
+                if skin is not None:
+                    # 2nd pass with the pose's OWN lip colour (sheet sprites can be a different shade, e.g. F02)
+                    bw = box['x1'] - box['x0']; pad = int(bw * 0.35)
+                    X0, X1 = max(0, box['x0'] - pad), box['x1'] + pad; Y0, Y1 = max(0, box['y0'] - pad), box['y1'] + pad
+                    reg = im[Y0:Y1, X0:X1]; rr = reg[..., :3]
+                    nons = (np.sqrt(((rr - skin) ** 2).sum(-1)) > 45) & (rr.max(-1) > 70) & (reg[..., 3] > 200) & (rr[..., 0] - rr[..., 1] > 60)
+                    if nons.sum() > 10:
+                        own = np.median(rr[nons], axis=0)
+                        m2 = (np.sqrt(((rr - own) ** 2).sum(-1)) < 50) & (reg[..., 3] > 200)
+                        lab2, n2 = ndimage.label(ndimage.binary_closing(m2, iterations=2))
+                        if n2:
+                            sz = ndimage.sum(np.ones(lab2.shape), lab2, range(1, n2 + 1)); k2 = int(np.argmax(sz)) + 1
+                            s2 = ndimage.find_objects(lab2)[k2 - 1]
+                            if match_pose and (s2[1].stop - s2[1].start) >= bw:
+                                box.update(x0=X0 + s2[1].start, x1=X0 + s2[1].stop, y0=Y0 + s2[0].start, y1=Y0 + s2[0].stop)
+                        box['lip_pose_colour'] = [float(v) for v in own]
+                return box
     mxv, mnv = rgb.max(-1), rgb.min(-1)
     dark = a & ((mxv < 70) | ((mxv - mnv < 28) & (mxv < 235) & (mxv > 120)))   # black or grey moustache
     lab, n = ndimage.label(dark)
@@ -111,11 +129,15 @@ def find_mouth(im, eyes, lipc):
     return dict(x0=int(cx - w / 2), y0=int(cy - dist * 0.1), x1=int(cx + w / 2), y1=int(cy + dist * 0.1), how='geometry')
 
 def main(d):
+    global OVR
+    import os
+    allo = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.json')))
+    OVR = allo.get(os.path.basename(d.rstrip('/')), {})
     lipc = lip_colour(load(f'{d}/mouth_REST.png'))
     rig = {'lip_colour': lipc.tolist()}
     for p in POSES:
         im = load(f'{d}/{p}.png')
-        eyes, skin = find_eyes(im, HEAD_FRAC[p]); mouth = find_mouth(im, eyes, lipc)
+        eyes, skin = find_eyes(im, HEAD_FRAC[p]); mouth = find_mouth(im, eyes, lipc, skin, OVR.get('match_pose_lips', False))
         rig[p] = dict(eyeL=eyes[0], eyeR=eyes[1], mouth=mouth, skin=skin.tolist(), size=[im.shape[1], im.shape[0]])
     json.dump(rig, open(f'{d}/rig.json', 'w'), indent=1, default=int)
     print(d.split('/')[-1], 'ok')

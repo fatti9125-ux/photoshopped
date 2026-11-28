@@ -63,6 +63,8 @@ def diffuse_fill(img, hole, iters=250):
 class Character:
     def __init__(self, d):
         self.d = d; self.rig = json.load(open(f'{d}/rig.json'))
+        import os
+        self.ovr = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.json'))).get(os.path.basename(d.rstrip('/')), {})
         eyes = {k: split_pair(load(f'{d}/eyes_{k}.png')) for k in ('open', 'half', 'closed')}
         self.mouth_src = {k: load(f'{d}/mouth_{k}.png') for k in ('REST', 'A', 'E', 'O', 'U', 'MBP')}
         self._fix_mouths()
@@ -70,6 +72,7 @@ class Character:
         for p in POSES:
             self.poses[p] = self._prep_pose(p, eyes)
         self.walk = self._prep_walk()
+        self.gesture = self._prep_gesture()
 
     def _fix_mouths(self):
         """Mouth position must agree across poses (measured relative to the eyes, in eye-distance units).
@@ -89,7 +92,22 @@ class Character:
             if p == 'stand_talk' or abs(rx - mx) > 0.12 or abs(ry - my) > 0.12:
                 M = self.rig[p]['mouth']; w = mw * d; h = max(2, M['y1'] - M['y0'])
                 cx, cy = ex + mx * d, ey + my * d
-                self.rig[p]['mouth'] = dict(x0=cx - w / 2, x1=cx + w / 2, y0=cy - h / 2, y1=cy + h / 2, how='lips+anchored', orig_c=M['orig_c'])
+                lpc = M.get('lip_pose_colour') or next((self.rig[q]['mouth'].get('lip_pose_colour') for q in closed if self.rig[q]['mouth'].get('lip_pose_colour')), None)
+                self.rig[p]['mouth'] = dict(x0=cx - w / 2, x1=cx + w / 2, y0=cy - h / 2, y1=cy + h / 2, how='lips+anchored', orig_c=M['orig_c'], lip_pose_colour=lpc)
+
+    def _recolour(self, spr):
+        """Shift the sprite's lip pixels to the lip colour drawn on the poses (teeth, tongue and mouth interior untouched)."""
+        if not self.ovr.get('match_pose_lips'): return spr
+        tgt = [self.rig[p]['mouth'].get('lip_pose_colour') for p in ('stand_neutral', 'sit_floor', 'sit_sofa')]
+        tgt = [t for t in tgt if t]
+        if not tgt: return spr
+        tgt = np.median(np.array(tgt), axis=0); src = np.array(self.rig['lip_colour'], np.float32)
+        if np.sqrt(((tgt - src) ** 2).sum()) < 35: return spr
+        out = spr.copy(); rgb = out[..., :3]
+        lip = (np.sqrt(((rgb - src) ** 2).sum(-1)) < 110) & (rgb.min(-1) < 190) & (rgb.max(-1) > 45) & (out[..., 3] > 0)
+        ratio = (tgt + 8) / (src + 8)
+        rgb[lip] = np.clip(rgb[lip] * ratio, 0, 255)
+        return out
 
     # ---------------- per-pose preparation ----------------
     def _prep_pose(self, p, eyes):
@@ -111,17 +129,17 @@ class Character:
         eye_pair_w = R['x1'] - L['x0']
         if M.get('how', '').startswith('lips'): km = (M['x1'] - M['x0']) / rest.shape[1]
         else: km = eye_pair_w * 0.40 / rest.shape[1]
-        km = float(np.clip(km, eye_pair_w * 0.40 / rest.shape[1], eye_pair_w * 0.60 / rest.shape[1]))
+        km = float(np.clip(km, eye_pair_w * 0.36 / rest.shape[1], eye_pair_w * 0.70 / rest.shape[1]))
         mc = ((M['x0'] + M['x1']) / 2, (M['y0'] + M['y1']) / 2)
         if M.get('how', '').startswith('moustache'): mc = (mc[0], mc[1] + rest.shape[0] * km * 0.35)   # mouth sits just under the moustache
-        mouths = {k: resize(v, v.shape[1] * km, v.shape[0] * km) for k, v in self.mouth_src.items()}
+        mouths = {k: resize(self._recolour(v), v.shape[1] * km, v.shape[0] * km) for k, v in self.mouth_src.items()}
         # clean face: remove the drawn mouth so smaller sprites leave no remnants
         mw = rest.shape[1] * km; mh = max(rest.shape[0] * km, mw * 0.35)
         yy, xx = np.mgrid[0:H, 0:W]
         dark = img[..., :3].max(-1) < 75
         skin = np.array(r.get('skin', [230, 180, 150]), np.float32)
         nonskin = np.sqrt(((img[..., :3] - skin) ** 2).sum(-1)) > 60
-        lipc = np.array(self.rig.get('lip_colour', [200, 30, 40]), np.float32)
+        lipc = np.array((M.get('lip_pose_colour') if self.ovr.get('match_pose_lips') else None) or self.rig.get('lip_colour', [200, 30, 40]), np.float32)
         hole = np.zeros((H, W), bool)
         centres = [mc] + ([tuple(M['orig_c'])] if M.get('orig_c') and M.get('how', '').endswith('anchored') else [])
         for c0 in centres:   # erase the drawn mouth both where the sprite goes and where the sheet drew it
@@ -170,6 +188,71 @@ class Character:
         sy = sy + lift
         out = np.stack([ndimage.map_coordinates(img[..., c], [sy, sx], order=1, mode='constant', cval=0) for c in range(4)], -1)
         return out
+
+    # ---------------- gesture arm: raise from rest / lower back to rest ----------------
+    @staticmethod
+    def feet_anchor(img):
+        a = img[..., 3] > 128; rows = np.where(a.any(1))[0]; yb = rows.max()
+        band = a[int(yb - (yb - rows.min()) * 0.04):yb + 1]
+        return float(np.where(band.any(0))[0].mean()), float(yb + 1)
+
+    def _prep_gesture(self):
+        """Cut the raised forearm+hand out of the gesture pose (pixels not present in the neutral pose once both are
+        aligned by the feet) and find its elbow pivot. The arm swings down about the pivot and hands over to the neutral
+        pose (arm hanging like the other hand) mid-swing, as cutout rigs do."""
+        A = self.poses['stand_talk']['img']; B = self.poses['stand_neutral']['img']
+        ax, ay = self.feet_anchor(A); bx, by = self.feet_anchor(B)
+        dx, dy = int(round(ax - bx)), int(round(ay - by))
+        H, W = A.shape[:2]; Bm = np.zeros((H, W), bool)
+        hb, wb = B.shape[:2]
+        ys0, xs0 = max(0, dy), max(0, dx); ys1, xs1 = min(H, dy + hb), min(W, dx + wb)
+        Bm[ys0:ys1, xs0:xs1] = B[ys0 - dy:ys1 - dy, xs0 - dx:xs1 - dx, 3] > 128
+        Bd = ndimage.binary_dilation(Bm, iterations=10)
+        moving = (A[..., 3] > 128) & ~Bd
+        lab, n = ndimage.label(moving)
+        if n == 0: return None
+        sizes = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1))
+        k = int(np.argmax(sizes)) + 1
+        if sizes[k - 1] < (A[..., 3] > 128).sum() * 0.01: return None
+        comp = lab == k
+        # pivot: where the moving part joins the body
+        join = comp & ndimage.binary_dilation(Bd, iterations=3)
+        ys, xs = np.where(join if join.any() else comp)
+        if not join.any():
+            i = np.argmin(np.abs(xs - ax)); ys, xs = ys[i:i + 1], xs[i:i + 1]
+        if join.any():   # swing from the SHOULDER: top of the junction between arm and body
+            top = ys <= np.percentile(ys, 15)
+            piv = (float(xs[top].mean()), float(ys[top].mean()))
+        else:
+            piv = (float(xs.mean()), float(ys.mean()))
+        # include the arm a little past the join so the swinging piece keeps its elbow
+        near = ((np.mgrid[0:H, 0:W][1] - piv[0]) ** 2 + (np.mgrid[0:H, 0:W][0] - piv[1]) ** 2) < (0.04 * H) ** 2
+        mask = ndimage.binary_dilation(comp, iterations=3) & (A[..., 3] > 0)
+        mask |= near & ndimage.binary_dilation(comp, iterations=int(0.04 * H)) & (A[..., 3] > 128) & ~Bm
+        cy, cx = ndimage.center_of_mass(comp)
+        # only the outward side of the shoulder swings (body-side pixels would rotate up into a spike)
+        side = np.sign(cx - piv[0]) or -1.0
+        xx_ = np.mgrid[0:H, 0:W][1]
+        mask &= (xx_ - piv[0]) * side >= -2
+        a0 = math.degrees(math.atan2(cy - piv[1], cx - piv[0]))
+        delta = ((90.0 - a0 + 180) % 360) - 180          # rotate toward hanging straight down
+        return dict(mask=mask, pivot=piv, delta=delta, offset=(dx, dy))
+
+    def gesture_arm(self, img, t):
+        """img: gesture-pose face-state image. t=0 arm in gesture, t=1 arm swung most of the way down."""
+        G = self.gesture
+        if G is None or t <= 0: return img
+        m = G['mask'][..., None]
+        body = img.copy(); body[..., 3:4] *= ~m
+        arm = img * m
+        th = math.radians(G['delta'] * 0.8 * t); px, py = G['pivot']
+        H, W = img.shape[:2]; yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        sx = px + (xx - px) * math.cos(-th) - (yy - py) * math.sin(-th)
+        sy = py + (xx - px) * math.sin(-th) + (yy - py) * math.cos(-th)
+        arm = np.stack([ndimage.map_coordinates(arm[..., c], [sy, sx], order=1) for c in range(4)], -1)
+        a = arm[..., 3:4] / 255
+        body[..., :3] = arm[..., :3] * a + body[..., :3] * (1 - a); body[..., 3:4] = np.maximum(body[..., 3:4], arm[..., 3:4])
+        return body
 
     # ---------------- walking rig from stand_neutral ----------------
     def _prep_walk(self):

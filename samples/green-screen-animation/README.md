@@ -13,7 +13,7 @@ Each pair is a seamless 6 s loop, and the talking loop starts and ends on the RE
 | Position | Idle clip | Talking clip |
 |---|---|---|
 | Standing (neutral pose) | `standing_idle` | `standing_talking` |
-| Standing with hand gesture (sheet's talking pose) | `gesture_idle` | `gesture_talking` |
+| Standing with hand gesture: arm rises from rest at 0:00.8, holds the gesture, lowers back to rest at 0:05 | `gesture_idle` | `gesture_talking` |
 | Sitting cross-legged on the floor | `floor_sit_idle` | `floor_sit_talking` |
 | Sofa-style sitting (place your own sofa or charpai behind) | `sofa_sit_idle` | `sofa_sit_talking` |
 
@@ -41,6 +41,9 @@ a walk-in, idle, a two-shot with a push-in and gesture swaps, then both talking 
    - **Moustaches:** black or grey moustaches are redrawn on top of the mouth.
    - **Eyes:** blink sprites are fitted per eye, so the far eye in 3/4 view is narrower.
    - **Motion:** a head-sway and breathing warp, plus the walk rig.
+   - **Gesture arm:** the arm is cut from the gesture pose (pixels outside the feet-aligned neutral silhouette) and swings from the shoulder.
+   - `overrides.json`: per-character fixes. F02's mouth sprites are a darker, browner shade than her drawn lips,
+     so her lips are re-measured with the pose's own colour and the sprites are recoloured to match.
 4. `render_clips.py`: renders the 4 idle/talking pairs and the 2 walk clips. `../demo_scene.py` renders the composited demo.
 
 ```bash
@@ -52,5 +55,5 @@ python3 demo_scene.py parts ../real-characters-courtyard/courtyard_plate_clean.p
 
 Known limits:
 - Arms don't swing during walks. Only the legs or saree hem move, which matches how the rigs in the clips often walk.
-- The gesture pose is its own position (its own idle and talking pair), not an animated arm raise.
+- The gesture arm is cut from the sheet's talking pose and swings from the shoulder. In the lowest part of the swing it hands over to the neutral pose, whose arm hangs like the other hand.
 - The lying poses (awake/asleep) are cut out in `parts/` but not animated yet.
