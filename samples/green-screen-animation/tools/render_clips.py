@@ -1,6 +1,10 @@
-"""Render green-screen animation clips for one character (1920x1080, 30 fps, #00FF00 backdrop).
+"""Render animation clips for one character at full sheet quality.
 
-Usage: python3 render_clips.py <parts_dir> <out_dir> [clip ...]
+Default: 3840x2160 (4K), 30 fps, character at the 8K sheet's native pixel scale (no upscaling),
+#00FF00 backdrop, H.264 4:4:4 (full-colour, no chroma blur on red lips), CRF 10.
+--alpha : ProRes 4444 .mov with real transparency instead of green (best for compositing, no keying).
+
+Usage: python3 render_clips.py <parts8k_dir> <out_dir> [--alpha] [clip ...]
 Clips: {standing,gesture,floor_sit,sofa_sit}_{idle,talking} (matched pairs), walk_cycle_inplace, walk_across
 """
 import sys, os, math, subprocess, zlib
@@ -9,20 +13,30 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
 from rig import Character, blink_state, lip_track
 
-OW, OH, FPS, SCALE, FLOOR = 1920, 1080, 30, 0.9, 1040
+OW, OH, FPS, SCALE, FLOOR = 3840, 2160, 30, 1.0, 2110
 GREEN = (0, 255, 0)
+ALPHA = False
 
 class Writer:
     def __init__(self, path):
-        self.p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{OW}x{OH}', '-r', str(FPS), '-i', '-',
-                                   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'medium', '-movflags', '+faststart', path], stdin=subprocess.PIPE)
+        if ALPHA:
+            path = path[:-4] + '.mov'
+            enc = ['-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p10le', '-vendor', 'apl0']
+            fmt = 'rgba'
+        else:
+            enc = ['-c:v', 'libx264', '-profile:v', 'high444', '-pix_fmt', 'yuv444p', '-crf', '10', '-preset', 'slow', '-movflags', '+faststart']
+            fmt = 'rgb24'
+        self.p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', fmt, '-s', f'{OW}x{OH}', '-r', str(FPS), '-i', '-']
+                                  + enc + [path], stdin=subprocess.PIPE)
     def put(self, rgba, cx, bottom, anchor_x=None):
         """anchor_x: x (pose pixels) placed at cx; default = image centre. Feet anchoring keeps poses aligned on swaps."""
-        canvas = Image.new('RGB', (OW, OH), GREEN)
+        canvas = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)) if ALPHA else Image.new('RGB', (OW, OH), GREEN)
         im = Image.fromarray(rgba.clip(0, 255).astype(np.uint8), 'RGBA')
         ax = (anchor_x if anchor_x is not None else im.width / 2) * SCALE
-        im = im.resize((int(im.width * SCALE), int(im.height * SCALE)), Image.LANCZOS)
-        canvas.paste(im, (int(round(cx - ax)), int(round(bottom - im.height))), im)
+        if SCALE != 1.0: im = im.resize((int(im.width * SCALE), int(im.height * SCALE)), Image.LANCZOS)
+        pos = (int(round(cx - ax)), int(round(bottom - im.height)))
+        if ALPHA: canvas.alpha_composite(im, dest=pos)
+        else: canvas.paste(im, pos, im)
         self.p.stdin.write(canvas.tobytes())
     def close(self): self.p.stdin.close(); self.p.wait()
 
@@ -92,4 +106,6 @@ def main(parts, out, clips):
 
 if __name__ == '__main__':
     allc = [f'{p}_{k}' for p in ('standing', 'gesture', 'floor_sit', 'sofa_sit') for k in ('idle', 'talking')] + ['walk_cycle_inplace', 'walk_across']
-    main(sys.argv[1], sys.argv[2], sys.argv[3:] or allc)
+    args = sys.argv[3:]
+    if '--alpha' in args: ALPHA = True; args = [a for a in args if a != '--alpha']
+    main(sys.argv[1], sys.argv[2], args or allc)

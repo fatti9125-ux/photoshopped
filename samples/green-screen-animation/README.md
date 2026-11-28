@@ -4,7 +4,20 @@ Every character from `Green_Screen_Character_Sheets_8K` is animated with its own
 the 4 body poses, the 3 eye states (open / half / closed) and the 6 mouth shapes (REST, A, E, O, U, M-B-P).
 Timing follows the clip analysis in `.claude/skills/hindi-cartoon-animation/SKILL.md`.
 
-## Clips per character (`clips/<ID>_<clip>.mp4`, 1920×1080, 30 fps, #00FF00 backdrop)
+## Quality (v3)
+
+- Sheets are cut at the **full 8K** (7680×4320) resolution. Earlier versions worked at half size.
+- Clips are **3840×2160** with the character at the sheet's native pixel scale, so nothing is upscaled for close-ups.
+- Encoding is **H.264 High 4:4:4, CRF 10**: full colour resolution, so there's no chroma blur on lips and saree borders.
+  `--alpha` gives **ProRes 4444 with real transparency** for compositing without keying.
+- All motion (head sway, breathing, gesture arm, walk) uses cubic resampling on premultiplied alpha.
+- **Idle and pause frames show the untouched original drawn lips.** No recolouring.
+- **Blinks are built from each pose's own painted eye.** The lid uses skin sampled around the eye, and the lash stroke uses the character's
+  own lash colour and thickness. The sheet's separate eye sprites are drawn in a different (vector) style, so they aren't used.
+  M04 (glasses) uses a lens-aware lid (`tools/overrides.json`).
+- The talking mouths are the sheet's own six sprites, unmodified.
+
+## Clips per character (`clips/<ID>_<clip>.mp4`)
 
 Every position has a **matched idle / talking pair**. Both clips use exactly the same body animation, frame for frame:
 breathing every 3 s, a slow head drift and a blink every 2 s. Only the lips differ, so you can cut between idle and talking on any frame.
@@ -47,9 +60,12 @@ a walk-in, idle, a two-shot with a push-in and gesture swaps, then both talking 
 4. `render_clips.py`: renders the 4 idle/talking pairs and the 2 walk clips. `../demo_scene.py` renders the composited demo.
 
 ```bash
-python3 tools/parse_sheet.py F01_sheet_8K.webp parts/F01
+python3 tools/parse_sheet.py F01_sheet_8K.webp parts/F01 3840        # detection pass (verified visually)
 python3 tools/find_face.py parts/F01
-python3 tools/render_clips.py parts/F01 clips            # all ten clips
+python3 tools/parse_sheet.py F01_sheet_8K.webp parts8k/F01 7680     # full-resolution cut
+python3 tools/scale_rig.py parts/F01 parts8k/F01                   # reuse verified face boxes at 8K
+python3 tools/render_clips.py parts8k/F01 clips                     # all ten clips, 4K 4:4:4
+python3 tools/render_clips.py parts8k/F01 clips --alpha gesture_talking   # ProRes 4444 with transparency
 python3 demo_scene.py parts ../real-characters-courtyard/courtyard_plate_clean.png demo.mp4
 ```
 

@@ -12,7 +12,8 @@ from PIL import Image
 from scipy import ndimage
 
 POSES = ['stand_neutral', 'stand_talk', 'sit_floor', 'sit_sofa']
-BLINK = ['half', 'half', 'closed', 'closed', 'closed', 'half', 'half']
+BLINK = ['lid45', 'lid80', 'closed', 'closed', 'closed', 'lid80', 'lid45']
+LID = {'open': 0.0, 'half': 0.5, 'lid45': 0.45, 'lid80': 0.8, 'closed': 1.0}
 ANCHOR = {'stand_neutral': 0.56, 'stand_talk': 0.56, 'sit_floor': 0.80, 'sit_sofa': 0.56}   # breathing pivot (fraction of height)
 
 def load(p): return np.array(Image.open(p).convert('RGBA')).astype(np.float32)
@@ -39,6 +40,28 @@ def paste(dst, src, cx, cy):
     d[..., :3] = s[..., :3] * a + d[..., :3] * (1 - a)
     d[..., 3:4] = np.maximum(d[..., 3:4], s[..., 3:4])
 
+def hq_remap(img, sy, sx):
+    """Cubic resampling on premultiplied alpha (no dark/green fringes, much less softening than bilinear)."""
+    a = img[..., 3:4] / 255.0
+    pre = np.concatenate([img[..., :3] * a, img[..., 3:4]], -1)
+    out = np.stack([ndimage.map_coordinates(pre[..., c], [sy, sx], order=3, mode='constant', cval=0, prefilter=True) for c in range(4)], -1)
+    out = np.clip(out, 0, 255); al = out[..., 3:4]
+    out[..., :3] = np.where(al > 0.5, out[..., :3] * 255.0 / np.maximum(al, 1e-3), 0)
+    return np.clip(out, 0, 255)
+
+def inpaint_skin(img, hole):
+    """Biharmonic inpainting (smooth airbrush gradients) on a window around the hole."""
+    from skimage.restoration import inpaint_biharmonic
+    out = img.copy()
+    if not hole.any(): return out
+    ys, xs = np.where(hole); m = 12
+    y0, y1, x0, x1 = max(0, ys.min() - m), ys.max() + m + 1, max(0, xs.min() - m), xs.max() + m + 1
+    win = out[y0:y1, x0:x1, :3] / 255.0; hl = hole[y0:y1, x0:x1] | (out[y0:y1, x0:x1, 3] < 250)
+    hl &= ndimage.binary_dilation(hole[y0:y1, x0:x1], iterations=m)   # only fill near the mouth, not outside the face
+    res = inpaint_biharmonic(win, hl, channel_axis=-1)
+    out[y0:y1, x0:x1, :3] = np.where(hole[y0:y1, x0:x1, None], np.clip(res * 255.0, 0, 255), out[y0:y1, x0:x1, :3])
+    return out
+
 def diffuse_fill(img, hole, iters=250):
     """fill hole pixels by repeated neighbour averaging (smooth skin patch), on a window around the hole."""
     out = img.copy()
@@ -60,9 +83,116 @@ def diffuse_fill(img, hole, iters=250):
     out[y0:y1, x0:x1, :3] = win
     return out
 
+def eye_parts(img, box, px, glasses=False):
+    """Painted eye -> mask (white + iris + its own outline), per-column top/bottom, lash thickness, and a
+    'skin under the lid' image made by biharmonic inpainting of the eye from the surrounding painted skin."""
+    from skimage.restoration import inpaint_biharmonic
+    H, W = img.shape[:2]
+    bw, bh = box['x1'] - box['x0'], box['y1'] - box['y0']
+    x0, x1 = int(max(0, box['x0'] - bw * 0.25)), int(min(W, box['x1'] + bw * 0.25))
+    y0, y1 = int(max(0, box['y0'] - bh * 0.35)), int(min(H, box['y1'] + bh * 0.35))
+    reg = img[y0:y1, x0:x1]; rgb = reg[..., :3]; op = reg[..., 3] > 200
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    white = op & (mn > 175) & (mx - mn < 60)
+    lab, n = ndimage.label(ndimage.binary_closing(np.pad(white, 20), iterations=int(6 * px))[20:-20, 20:-20])
+    if n == 0: return None
+    sizes = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1)); core = lab == int(np.argmax(sizes)) + 1
+    # local skin tone from a ring around the eye (excluding dark brows/lashes and whites)
+    ring = ndimage.binary_dilation(core, iterations=int(bh * 0.6)) & ~ndimage.binary_dilation(core, iterations=int(bh * 0.35))
+    sk = ring & op & (mx > 120) & (mx - mn > 40)
+    skin = np.median(rgb[sk], axis=0) if sk.sum() > 20 else np.array([240, 180, 140.0])
+    d = np.sqrt(((rgb - skin) ** 2).sum(-1))
+    lim = np.zeros_like(core)
+    gx = 0.0 if glasses else 0.08; gy = 0.0 if glasses else 0.12
+    lx0, lx1 = int(box['x0'] - x0 - bw * gx), int(box['x1'] - x0 + bw * gx)
+    ly0, ly1 = int(box['y0'] - y0 - bh * gy), int(box['y1'] - y0 + bh * gy)
+    lim[max(0, ly0):ly1, max(0, lx0):lx1] = True
+    E = ndimage.binary_propagation(core, mask=op & (d > 70) & lim)
+    E = ndimage.binary_fill_holes(ndimage.binary_closing(np.pad(E, 10), iterations=3)[10:-10, 10:-10])
+    dark = op & (mx < 110)
+    if glasses:   # lens tint confuses colour masks: eye = white + grey iris (rim is saturated brown), fitted ellipse
+        iris = op & (mx < 150) & (mx - mn < 45)
+        G = ndimage.binary_propagation(core, mask=(core | iris | white) & ndimage.binary_dilation(core, iterations=int(bh * 0.9)))
+        G = ndimage.binary_fill_holes(ndimage.binary_closing(np.pad(G, 10), iterations=int(3 * px))[10:-10, 10:-10])
+        gy, gx = np.where(G)
+        ecx, ecy = (gx.min() + gx.max()) / 2, (gy.min() + gy.max()) / 2
+        erx, ery = (gx.max() - gx.min()) / 2 + 2 * px, (gy.max() - gy.min()) / 2 + 2 * px
+        yy_, xx_ = np.mgrid[0:E.shape[0], 0:E.shape[1]]
+        E = ((xx_ - ecx) / erx) ** 2 + ((yy_ - ecy) / ery) ** 2 <= 1
+        lim = ndimage.binary_dilation(E, iterations=int(4 * px))
+    E = ndimage.binary_dilation(E, iterations=max(1, int(0.75 * px)))   # include the anti-aliased outline edge
+    cols = np.where(E.any(0))[0]
+    if len(cols) < 4: return None
+    a_ = max(2, int(2.5 * px))
+    top = np.zeros(len(cols)); bot = np.zeros(len(cols)); bs = np.zeros(len(cols), int); lw = np.zeros(len(cols), int)
+    above = np.zeros((len(cols), 3)); below = np.zeros((len(cols), 3))
+    for i, cx in enumerate(cols):
+        yy = np.where(E[:, cx])[0]; t0, b0 = yy.min(), yy.max(); h = b0 - t0 + 1
+        top[i], bot[i] = t0, b0
+        seg = dark[t0:t0 + max(2, int(h * 0.5)), cx]
+        idx = np.where(seg)[0]
+        if len(idx):
+            s0 = idx[0]; e0 = s0
+            while e0 + 1 < len(seg) and seg[e0 + 1]: e0 += 1
+            bs[i], lw[i] = t0 + s0, e0 - s0 + 1
+        else:
+            bs[i], lw[i] = t0, max(2, int(1.5 * px))
+        above[i] = rgb[max(0, t0 - a_), cx]; below[i] = rgb[min(rgb.shape[0] - 1, b0 + a_), cx]
+    if glasses:   # lid colour = skin seen through the lens (rim pixels around the eye are not skin)
+        lens_skin = op & lim & ~E & (mx > 140) & (mx - mn > 35) & (d < 60)
+        sc = np.median(rgb[lens_skin], axis=0) if lens_skin.sum() > 20 else skin
+        above[:] = sc; below[:] = sc
+    # smooth sampled skin along the eye so the lid has no vertical streaks
+    sg = max(1.5, 2.0 * px)
+    above = ndimage.gaussian_filter1d(above, sg, axis=0, mode='nearest'); below = ndimage.gaussian_filter1d(below, sg, axis=0, mode='nearest')
+    lwm = float(np.median(lw[(lw > 0) & (lw < np.percentile(lw, 60) + 1)])) if (lw > 0).any() else 3.0
+    # smooth contours: lid starts under the original upper lash line and closes onto the bottom contour
+    upper = ndimage.gaussian_filter1d(np.minimum(bs + lw, top + (bot - top) * 0.35).astype(float), sg * 3.0, mode="nearest")
+    lower = ndimage.gaussian_filter1d(bot.astype(float) - 0.3 * lwm, sg * 3.0, mode="nearest")
+    # converge the two contours into the eye corners (no square ends)
+    n_ = len(cols); ii = (np.arange(n_) + 0.5) / n_
+    wnd = np.clip(np.sin(np.pi * ii) * 1.6, 0, 1) ** 0.7
+    mid = (upper + lower) / 2
+    upper = mid + (upper - mid) * wnd; lower = mid + (lower - mid) * wnd
+    lash_px = rgb[dark & E]
+    lash_col = np.median(lash_px, axis=0) if len(lash_px) else np.array([30, 20, 20.0])
+    return dict(cols=cols + x0, upper=upper + y0, lower=lower + y0, lwm=lwm, lash=lash_col, above=above, below=below)
+
+def eyelid(img, E, t, px):
+    """Close a painted eye by fraction t (0 open .. 1 closed), cutout-rig style: the eye's original upper outline stays,
+    smooth lid skin (sampled from just above the eye) fills down to the lid edge, and the edge is an anti-aliased lash
+    stroke in the character's own lash colour/thickness following the eye's contour."""
+    if E is None or t <= 0: return img
+    out = img.copy(); H = img.shape[0]
+    lwm = E['lwm']; n = len(E['cols'])
+    for i, x in enumerate(E['cols']):
+        up, lo = E['upper'][i], E['lower'][i]
+        if lo <= up: continue
+        lid = up + t * (lo - up)                                   # centre of the lash stroke
+        # taper the stroke at the eye corners
+        edge = min(i, n - 1 - i) / max(1.0, n * 0.12); w = lwm * (0.55 + 0.45 * min(1.0, edge))
+        y0 = int(np.floor(up - 1)); y1 = int(np.ceil(lid + w)) + 1
+        ys = np.arange(max(0, y0), min(H, y1)); yc = ys + 0.5
+        cover = np.clip(np.minimum(yc - up + 0.5, lid - yc + 0.5), 0, 1)               # lid skin coverage
+        g = np.clip((yc - up) / max(1.0, lid - up), 0, 1)
+        skin = E['above'][i][None, :] * (1 - 0.12 * g[:, None])
+        if t >= 0.999: skin = skin * (1 - g[:, None] * 0.0)
+        stroke = np.clip(w / 2 + 0.5 - np.abs(yc - lid), 0, 1)                          # anti-aliased lash line
+        col = out[ys, x, :3]
+        col = skin * cover[:, None] + col * (1 - cover[:, None])
+        col = E['lash'][None, :] * stroke[:, None] + col * (1 - stroke[:, None])
+        out[ys, x, :3] = col
+        if t >= 0.999:   # below the closed lash line: blend to the lower skin
+            yb = np.arange(int(np.ceil(lid + w / 2)), min(H, int(lo + lwm) + 2))
+            if len(yb):
+                gg = np.clip((yb - lid) / max(1.0, lo + lwm - lid), 0, 1)[:, None]
+                out[yb, x, :3] = E['above'][i] * (1 - gg) * 0.92 + E['below'][i] * gg * 1.0
+    return out
+
 class Character:
     def __init__(self, d):
         self.d = d; self.rig = json.load(open(f'{d}/rig.json'))
+        self.px = float(self.rig.get('scale_from_low', 1.0))   # pixel-size factor vs the 3840-wide tuning
         import os
         self.ovr = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.json'))).get(os.path.basename(d.rstrip('/')), {})
         eyes = {k: split_pair(load(f'{d}/eyes_{k}.png')) for k in ('open', 'half', 'closed')}
@@ -116,6 +246,9 @@ class Character:
         lc = ((L['x0'] + L['x1']) / 2, (L['y0'] + L['y1']) / 2); rc = ((R['x0'] + R['x1']) / 2, (R['y0'] + R['y1']) / 2)
         dist = rc[0] - lc[0]
         # eye sprites, fitted per eye (the far eye in 3/4 view is narrower)
+        skin_c = np.array(r.get('skin', [230, 180, 150]), np.float32)
+        gl = self.ovr.get('glasses', False)
+        emasks = [eye_parts(img, L, self.px, gl), eye_parts(img, R, self.px, gl)]
         eye_sp = {}
         for st in ('half', 'closed'):
             lst = []
@@ -132,7 +265,7 @@ class Character:
         km = float(np.clip(km, eye_pair_w * 0.36 / rest.shape[1], eye_pair_w * 0.70 / rest.shape[1]))
         mc = ((M['x0'] + M['x1']) / 2, (M['y0'] + M['y1']) / 2)
         if M.get('how', '').startswith('moustache'): mc = (mc[0], mc[1] + rest.shape[0] * km * 0.35)   # mouth sits just under the moustache
-        mouths = {k: resize(self._recolour(v), v.shape[1] * km, v.shape[0] * km) for k, v in self.mouth_src.items()}
+        mouths = {k: resize(v, v.shape[1] * km, v.shape[0] * km) for k, v in self.mouth_src.items()}
         # clean face: remove the drawn mouth so smaller sprites leave no remnants
         mw = rest.shape[1] * km; mh = max(rest.shape[0] * km, mw * 0.35)
         yy, xx = np.mgrid[0:H, 0:W]
@@ -146,10 +279,10 @@ class Character:
             hole |= ((((xx - c0[0]) / (mw * 0.72)) ** 2 + ((yy - c0[1]) / (mh * 1.25)) ** 2) < 1) & (yy > c0[1] - mh * 1.0)
             # the drawn mouth may be bigger (open mouth on the gesture pose): every non-skin pixel near it
             near = (((xx - c0[0]) / (mw * 0.95)) ** 2 + ((yy - c0[1]) / (mw * 0.55)) ** 2 < 1) & (yy > c0[1] - mw * 0.20)
-            hole |= ndimage.binary_dilation(near & nonskin & (img[..., 3] > 200), iterations=2) & near
+            hole |= ndimage.binary_dilation(near & nonskin & (img[..., 3] > 200), iterations=int(2 * self.px)) & near
             around = ((xx - c0[0]) / (mw * 1.15)) ** 2 + ((yy - c0[1]) / (mw * 0.8)) ** 2 < 1
             lipm = around & (np.sqrt(((img[..., :3] - lipc) ** 2).sum(-1)) < 85) & (img[..., 3] > 200)
-            hole |= ndimage.binary_dilation(lipm, iterations=3) & around
+            hole |= ndimage.binary_dilation(lipm, iterations=int(3 * self.px)) & around
         # moustache overlay: dark hair pixels around/above the mouth, redrawn (soft edge) over the mouth sprite
         mo_reg = (np.abs(xx - mc[0]) < mw * 1.3) & (yy > mc[1] - dist * 0.45) & (yy < mc[1] + mh * 0.9) & (img[..., 3] > 200)
         mx = img[..., :3].max(-1); mn = img[..., :3].min(-1)
@@ -159,19 +292,24 @@ class Character:
         has_moustache = ((must[..., 3] > 128) & (yy < mc[1] - mh * 0.1)).sum() > dist * dist * 0.05   # hair ABOVE the mouth
         fill = hole & (img[..., 3] > 200)
         if has_moustache: fill = fill | (mo_reg & (hairness > 0.3))     # repaint skin under the moustache too (no dark bleed)
-        clean = diffuse_fill(img, fill)
+        clean = inpaint_skin(img, fill)
         chin = lc[1] + dist * 1.55; neck = lc[1] + dist * 2.05
-        return dict(img=img, clean=clean, eyes=eye_sp, mouths=mouths, mc=mc, must=must if has_moustache else None,
+        return dict(img=img, clean=clean, eyes=eye_sp, emasks=emasks, mouths=mouths, mc=mc, must=must if has_moustache else None,
                     face=((lc[0] + rc[0]) / 2, (lc[1] + rc[1]) / 2), dist=dist, chin=chin, neck=neck, H=H, W=W)
 
     # ---------------- face state ----------------
     def face(self, p, mouth='REST', eye='open'):
-        P = self.poses[p]; out = P['clean'].copy()
-        paste(out, P['mouths'][mouth], *P['mc'])
-        if P['must'] is not None:
-            a = P['must'][..., 3:4] / 255; out[..., :3] = P['must'][..., :3] * a + out[..., :3] * (1 - a)
-        if eye != 'open':
-            for sp, c in P['eyes'][eye]: paste(out, sp, *c)
+        P = self.poses[p]
+        if mouth == 'REST' and p != 'stand_talk':
+            out = P['img'].copy()                      # original artwork, untouched
+        else:
+            out = P['clean'].copy()
+            paste(out, P['mouths'][mouth], *P['mc'])
+            if P['must'] is not None:
+                a = P['must'][..., 3:4] / 255; out[..., :3] = P['must'][..., :3] * a + out[..., :3] * (1 - a)
+        t = LID.get(eye, 0.0) if isinstance(eye, str) else float(eye)
+        if t > 0:
+            for em in P['emasks']: out = eyelid(out, em, t, self.px)
         return out
 
     # ---------------- warp: head sway + breathing ----------------
@@ -186,8 +324,7 @@ class Character:
         anchor = ANCHOR[p] * H; sh = P['neck'] + P['dist'] * 0.5
         lift = breath * np.clip((anchor - yy) / max(1.0, anchor - sh), 0, 1) + head_dy * w
         sy = sy + lift
-        out = np.stack([ndimage.map_coordinates(img[..., c], [sy, sx], order=1, mode='constant', cval=0) for c in range(4)], -1)
-        return out
+        return hq_remap(img, sy, sx)
 
     # ---------------- gesture arm: raise from rest / lower back to rest ----------------
     @staticmethod
@@ -207,7 +344,7 @@ class Character:
         hb, wb = B.shape[:2]
         ys0, xs0 = max(0, dy), max(0, dx); ys1, xs1 = min(H, dy + hb), min(W, dx + wb)
         Bm[ys0:ys1, xs0:xs1] = B[ys0 - dy:ys1 - dy, xs0 - dx:xs1 - dx, 3] > 128
-        Bd = ndimage.binary_dilation(Bm, iterations=10)
+        Bd = ndimage.binary_dilation(Bm, iterations=int(10 * self.px))
         moving = (A[..., 3] > 128) & ~Bd
         lab, n = ndimage.label(moving)
         if n == 0: return None
@@ -216,7 +353,7 @@ class Character:
         if sizes[k - 1] < (A[..., 3] > 128).sum() * 0.01: return None
         comp = lab == k
         # pivot: where the moving part joins the body
-        join = comp & ndimage.binary_dilation(Bd, iterations=3)
+        join = comp & ndimage.binary_dilation(Bd, iterations=int(3 * self.px))
         ys, xs = np.where(join if join.any() else comp)
         if not join.any():
             i = np.argmin(np.abs(xs - ax)); ys, xs = ys[i:i + 1], xs[i:i + 1]
@@ -227,7 +364,7 @@ class Character:
             piv = (float(xs.mean()), float(ys.mean()))
         # include the arm a little past the join so the swinging piece keeps its elbow
         near = ((np.mgrid[0:H, 0:W][1] - piv[0]) ** 2 + (np.mgrid[0:H, 0:W][0] - piv[1]) ** 2) < (0.04 * H) ** 2
-        mask = ndimage.binary_dilation(comp, iterations=3) & (A[..., 3] > 0)
+        mask = ndimage.binary_dilation(comp, iterations=int(3 * self.px)) & (A[..., 3] > 0)
         mask |= near & ndimage.binary_dilation(comp, iterations=int(0.04 * H)) & (A[..., 3] > 128) & ~Bm
         cy, cx = ndimage.center_of_mass(comp)
         # only the outward side of the shoulder swings (body-side pixels would rotate up into a spike)
@@ -249,7 +386,7 @@ class Character:
         H, W = img.shape[:2]; yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         sx = px + (xx - px) * math.cos(-th) - (yy - py) * math.sin(-th)
         sy = py + (xx - px) * math.sin(-th) + (yy - py) * math.cos(-th)
-        arm = np.stack([ndimage.map_coordinates(arm[..., c], [sy, sx], order=1) for c in range(4)], -1)
+        arm = hq_remap(arm, sy, sx)
         a = arm[..., 3:4] / 255
         body[..., :3] = arm[..., :3] * a + body[..., :3] * (1 - a); body[..., 3:4] = np.maximum(body[..., 3:4], arm[..., 3:4])
         return body
@@ -280,7 +417,7 @@ class Character:
             yy, xx = np.mgrid[0:H, 0:W]
             skin = np.array(self.rig['stand_neutral'].get('skin', [230, 180, 150]), np.float32)
             handish = (np.sqrt(((img[..., :3] - skin) ** 2).sum(-1)) < 60) & (yy < H * 0.75)
-            handish = ndimage.binary_dilation(handish, iterations=3)
+            handish = ndimage.binary_dilation(handish, iterations=int(3 * self.px))
             leg = (yy >= pivot_y) & (xx >= lx0) & (xx <= lx1) & ~handish
             left = img.copy(); left[..., 3] *= leg & (xx < cx)
             right = img.copy(); right[..., 3] *= leg & (xx >= cx)
@@ -299,7 +436,7 @@ class Character:
             t = math.radians(deg)
             sx = piv[0] + (xx - piv[0]) * math.cos(t) - (yy - piv[1]) * math.sin(t)
             sy = piv[1] + (xx - piv[0]) * math.sin(t) + (yy - piv[1]) * math.cos(t)
-            return np.stack([ndimage.map_coordinates(layer[..., c], [sy, sx], order=1) for c in range(4)], -1)
+            return hq_remap(layer, sy, sx)
         if Wk['mode'] == 'legs':
             m = img[..., 3:4] > 0
             left = img * (Wk['left'][..., 3:4] > 0); right = img * (Wk['right'][..., 3:4] > 0); torso = img * (Wk['torso'][..., 3:4] > 0)
@@ -320,7 +457,7 @@ class Character:
             dyL = -lift * max(0.0, math.sin(phase)); dyR = -lift * max(0.0, -math.sin(phase))
             sx = xx + sway; sy = yy + bob + np.where(feet, np.where(xx < cxm, -dyL, -dyR), 0)
             src = img
-        return np.stack([ndimage.map_coordinates(src[..., c], [sy, sx], order=1) for c in range(4)], -1)
+        return hq_remap(src, sy, sx)
 
 # ---------------- timing helpers (skill) ----------------
 def blink_state(f, offset, period=60):
