@@ -1,0 +1,393 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Tea Stall Scene</title>
+<style>html,body{margin:0;background:#111}canvas{display:block}</style></head>
+<body><canvas id="c" width="854" height="480"></canvas>
+<script>
+// Sample scene built to the rules in .claude/skills/hindi-cartoon-animation/SKILL.md
+// Cutout-puppet rig, 30 fps on ones, sprite-swap mouths/eyes/hands, locked BG plate.
+const C = document.getElementById('c'), X = C.getContext('2d');
+const FPS = 30, OL = '#2a1f1a';
+const rad = d => d * Math.PI / 180;
+const clamp01 = t => Math.max(0, Math.min(1, t));
+const smooth = t => { t = clamp01(t); return t * t * (3 - 2 * t); };
+const easeOut = t => { t = clamp01(t); return 1 - (1 - t) * (1 - t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+
+function P(fill, stroke, lw) { if (fill) { X.fillStyle = fill; X.fill(); } if (stroke) { X.lineWidth = lw || 2.2; X.strokeStyle = stroke; X.lineJoin = 'round'; X.lineCap = 'round'; X.stroke(); } }
+function ell(x, y, rx, ry, fill, stroke, lw) { X.beginPath(); X.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); P(fill, stroke, lw); }
+function rect(x, y, w, h, fill, stroke, lw) { X.beginPath(); X.rect(x, y, w, h); P(fill, stroke, lw); }
+function path(d, fill, stroke, lw) { X.beginPath(); d(); P(fill, stroke, lw); }
+// limb drawn along +y from origin
+function limb(len, w0, w1, fill) {
+  path(() => { X.moveTo(-w0 / 2, 0); X.lineTo(-w1 / 2, len); X.quadraticCurveTo(0, len + w1 * 0.45, w1 / 2, len); X.lineTo(w0 / 2, 0); X.quadraticCurveTo(0, -w0 * 0.45, -w0 / 2, 0); }, fill, OL, 2);
+}
+
+/* ---------------- BACKGROUND PLATE (locked, painted once) ---------------- */
+const PW = 1600, PH = 900;
+const plate = document.createElement('canvas'); plate.width = PW; plate.height = PH;
+function paintPlate() {
+  const ctx = plate.getContext('2d');
+  let gr = ctx.createLinearGradient(0, 0, 0, 300); gr.addColorStop(0, '#8fcbef'); gr.addColorStop(1, '#e3f3fb');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, PW, 320);
+  // clouds
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  [[260,90],[700,60],[1250,110]].forEach(([x,y])=>{[[0,0,60,22],[45,-12,45,26],[-45,-6,40,18],[85,4,35,16]].forEach(([dx,dy,rx,ry])=>{ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx,ry,0,0,7);ctx.fill();});});
+  // hills
+  ctx.fillStyle = '#8aa3bb'; ctx.beginPath(); ctx.moveTo(0, 300);
+  for (let x = 0; x <= PW; x += 40) ctx.lineTo(x, 225 + 30 * Math.sin(x / 210) + 18 * Math.sin(x / 77)); ctx.lineTo(PW, 330); ctx.lineTo(0, 330); ctx.fill();
+  ctx.fillStyle = '#6f9b72'; ctx.beginPath(); ctx.moveTo(0, 320);
+  for (let x = 0; x <= PW; x += 40) ctx.lineTo(x, 268 + 16 * Math.sin(x / 150 + 1)); ctx.lineTo(PW, 340); ctx.lineTo(0, 340); ctx.fill();
+  // village huts with orange tiled roofs
+  [[120,0.9],[430,1],[760,0.85],[1180,1],[1450,0.9]].forEach(([x,s])=>{
+    const w=150*s, h=60*s, y=300;
+    ctx.fillStyle='#eadcc0'; ctx.fillRect(x, y-h, w, h); ctx.strokeStyle='#6e5a44'; ctx.lineWidth=1.5; ctx.strokeRect(x,y-h,w,h);
+    ctx.fillStyle='#7a5234'; ctx.fillRect(x+w*0.42, y-h*0.65, w*0.16, h*0.65);
+    ctx.fillStyle='#5b6b78'; ctx.fillRect(x+w*0.12, y-h*0.7, w*0.16, h*0.28); ctx.fillRect(x+w*0.72, y-h*0.7, w*0.16, h*0.28);
+    ctx.fillStyle='#c9643a'; ctx.beginPath(); ctx.moveTo(x-18*s,y-h); ctx.lineTo(x+w*0.5,y-h-48*s); ctx.lineTo(x+w+18*s,y-h); ctx.closePath(); ctx.fill(); ctx.strokeStyle='#7b3519'; ctx.stroke();
+    ctx.strokeStyle='rgba(120,45,20,0.6)'; ctx.lineWidth=1.2; for(let i=1;i<4;i++){const t=i/4;ctx.beginPath();ctx.moveTo(lerp(x-18*s,x+w*0.5,t),lerp(y-h,y-h-48*s,t));ctx.lineTo(lerp(x+w+18*s,x+w*0.5,t),lerp(y-h,y-h-48*s,t));ctx.stroke();}
+  });
+  // field
+  gr = ctx.createLinearGradient(0, 300, 0, 470); gr.addColorStop(0, '#76b23e'); gr.addColorStop(1, '#93c847');
+  ctx.fillStyle = gr; ctx.fillRect(0, 300, PW, 175);
+  ctx.strokeStyle = 'rgba(40,90,20,0.25)'; ctx.lineWidth = 3; for (let y = 318; y < 470; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(PW, y + 4); ctx.stroke(); }
+  // road
+  gr = ctx.createLinearGradient(0, 470, 0, 700); gr.addColorStop(0, '#6e6a8a'); gr.addColorStop(1, '#55516c');
+  ctx.fillStyle = gr; ctx.fillRect(0, 470, PW, 230);
+  ctx.fillStyle = '#8a86a6'; ctx.fillRect(0, 470, PW, 6);
+  // front ground
+  gr = ctx.createLinearGradient(0, 700, 0, 900); gr.addColorStop(0, '#a7bb5c'); gr.addColorStop(1, '#7fa143');
+  ctx.fillStyle = gr; ctx.fillRect(0, 700, PW, 200);
+  ctx.fillStyle = '#c4a576'; ctx.fillRect(0, 700, PW, 10);
+  // fence with X braces (in front of field, behind road)
+  ctx.lineCap = 'butt';
+  for (let x = 0; x < PW; x += 200) {
+    ctx.strokeStyle = '#3e2714'; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(x + 9, 346); ctx.lineTo(x + 200, 452); ctx.moveTo(x + 9, 452); ctx.lineTo(x + 200, 346); ctx.stroke();
+    ctx.strokeStyle = '#7c5530'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(x + 9, 346); ctx.lineTo(x + 200, 452); ctx.moveTo(x + 9, 452); ctx.lineTo(x + 200, 346); ctx.stroke();
+  }
+  [[330],[452]].forEach(([y])=>{ctx.fillStyle='#7c5530';ctx.fillRect(0,y,PW,15);ctx.strokeStyle='#3e2714';ctx.lineWidth=2;ctx.strokeRect(-2,y,PW+4,15);});
+  for (let x = 0; x <= PW; x += 200) { ctx.fillStyle = '#6b4423'; ctx.fillRect(x, 316, 18, 170); ctx.strokeStyle = '#3e2714'; ctx.lineWidth = 2; ctx.strokeRect(x, 316, 18, 170); }
+  // stall: purple tarp + posts + bunting of snack packets
+  ctx.fillStyle = '#6b2fa0'; ctx.fillRect(900, 0, 700, 34); ctx.fillStyle = '#8a49c4'; ctx.fillRect(900, 26, 700, 8);
+  [920, 1575].forEach(x => { ctx.fillStyle = '#7a4b26'; ctx.fillRect(x, 0, 24, 900); ctx.strokeStyle = '#3b230f'; ctx.lineWidth = 2; ctx.strokeRect(x, 0, 24, 900); ctx.fillStyle='rgba(255,255,255,0.15)'; ctx.fillRect(x+4,0,5,900); });
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(944, 58); ctx.quadraticCurveTo(1260, 80, 1575, 58); ctx.stroke();
+  const pk = ['#7d3cc8', '#2fbf5a', '#f08a1c', '#d8326b', '#2a8be0'];
+  for (let i = 0; i < 20; i++) { const x = 960 + i * 31, y = 62 + 10 * Math.sin(Math.PI * i / 19); ctx.fillStyle = pk[i % 5]; ctx.fillRect(x, y, 22, 30); ctx.strokeStyle = '#222'; ctx.lineWidth = 1; ctx.strokeRect(x, y, 22, 30); ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(x + 5, y + 10, 12, 7); }
+  // painted texture
+  const id = ctx.getImageData(0, 0, PW, PH), d = id.data, r = mulberry(7);
+  for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  ctx.putImageData(id, 0, 0);
+}
+paintPlate();
+
+/* foreground table + clay cups (locked to plate, in front of characters) */
+function drawTable() {
+  path(() => { X.moveTo(950, 612); X.lineTo(1570, 612); X.lineTo(1585, 652); X.lineTo(935, 652); X.closePath(); }, '#e6b96e', OL, 2.4);
+  rect(960, 760, 26, 120, '#b07d3c', OL, 2); rect(1535, 760, 26, 120, '#b07d3c', OL, 2);
+  rect(935, 652, 650, 112, '#c9944c', OL, 2.4);
+  X.strokeStyle = 'rgba(110,62,20,0.45)'; X.lineWidth = 2;
+  for (let y = 678; y < 764; y += 28) { X.beginPath(); X.moveTo(937, y); X.lineTo(1583, y); X.stroke(); }
+  for (let i = 0; i < 6; i++) { X.beginPath(); X.moveTo(960 + i * 100, 620); X.lineTo(990 + i * 100, 646); X.stroke(); }
+}
+function kulhad(x, y, f) {
+  path(() => { X.moveTo(x - 17, y - 38); X.lineTo(x + 17, y - 38); X.lineTo(x + 12, y); X.lineTo(x - 12, y); X.closePath(); }, '#a2552e', OL, 2);
+  X.fillStyle = 'rgba(255,255,255,0.18)'; X.fillRect(x - 11, y - 34, 5, 30);
+  ell(x, y - 38, 17, 5, '#c97a4c', OL, 1.8); ell(x, y - 38, 13, 3.4, '#a8693a');
+  // steam overlay loop (45 frames, independent of characters)
+  for (let k = 0; k < 3; k++) {
+    const ph = ((f + k * 15) % 45) / 45, a = Math.sin(Math.PI * ph) * 0.75;
+    X.strokeStyle = `rgba(255,255,255,${a})`; X.lineWidth = 2.2; X.beginPath();
+    for (let t = 0; t <= 1; t += 0.1) { const yy = y - 44 - ph * 22 - t * 34, xx = x - 7 + k * 7 + 5 * Math.sin(t * 7 + ph * 6 + k); t ? X.lineTo(xx, yy) : X.moveTo(xx, yy); }
+    X.stroke();
+  }
+}
+
+/* ---------------- FACE SPRITES ---------------- */
+function eye(x, y, w, h, lid, px, py, skin, lashes) {
+  X.save(); X.translate(x, y);
+  const almond = () => { X.moveTo(-w, 0); X.quadraticCurveTo(0, -h * 1.5, w, 0); X.quadraticCurveTo(0, h * 1.15, -w, 0); X.closePath(); };
+  if (lid >= 0.99) { // closed: skin-coloured oval with outline (as in the clips)
+    path(almond, skin, OL, 1.6); X.strokeStyle = OL; X.lineWidth = 2.4; X.beginPath(); X.moveTo(-w, 0); X.quadraticCurveTo(0, h * 0.9, w, 0); X.stroke();
+  } else {
+    path(almond, '#ffffff');
+    X.save(); X.beginPath(); almond(); X.clip();
+    ell(px, py + 1, h * 0.95, h * 0.95, '#6b3a1a'); ell(px, py + 1, h * 0.5, h * 0.5, '#120a06'); ell(px + h * 0.3, py - h * 0.25, h * 0.24, h * 0.24, '#fff');
+    if (lid > 0) { const yy = -h * 1.5 + lid * h * 2.6; X.fillStyle = skin; X.fillRect(-w - 2, -h * 2, 2 * w + 4, yy + h * 2); X.strokeStyle = OL; X.lineWidth = 2.4; X.beginPath(); X.moveTo(-w, yy); X.lineTo(w, yy); X.stroke(); }
+    X.restore();
+    X.strokeStyle = OL; X.lineWidth = 1.4; X.beginPath(); almond(); X.stroke();
+    if (lid < 0.2) { X.lineWidth = 3; X.beginPath(); X.moveTo(-w, 0); X.quadraticCurveTo(0, -h * 1.5, w, 0); X.stroke(); }
+  }
+  if (lashes) { X.strokeStyle = OL; X.lineWidth = 1.6; const s = Math.sign(x) || 1; for (let i = 0; i < 3; i++) { X.beginPath(); X.moveTo(s * (w - 2 - i * 3), -h * 0.45 - i * 1.3 + lid * h); X.lineTo(s * (w + 3 - i * 2), -h * 0.85 - i * 2 + lid * h); X.stroke(); } }
+  X.restore();
+}
+const MOUTHS = ['closed', 'O', 'teeth', 'wide', 'open', 'U', 'smile'];
+function mouth(x, y, shape, lip, female) {
+  X.save(); X.translate(x, y);
+  const dark = '#3b1310';
+  if (shape === 'closed') {
+    if (female) { path(() => { X.moveTo(-11, 0); X.quadraticCurveTo(-5, -5, 0, -2); X.quadraticCurveTo(5, -5, 11, 0); X.quadraticCurveTo(0, 8, -11, 0); }, lip, OL, 1.2); X.strokeStyle = '#5a0a12'; X.lineWidth = 1.4; X.beginPath(); X.moveTo(-10, 0); X.quadraticCurveTo(0, 1.5, 10, 0); X.stroke(); }
+    else { X.strokeStyle = '#6b3426'; X.lineWidth = 2.4; X.beginPath(); X.moveTo(-11, 0); X.quadraticCurveTo(0, 2.5, 11, 0); X.stroke(); X.strokeStyle = 'rgba(120,50,35,0.35)'; X.lineWidth = 3; X.beginPath(); X.moveTo(-5, 5); X.quadraticCurveTo(0, 7, 5, 5); X.stroke(); }
+  } else if (shape === 'O') { ell(0, 2, 6, 8, dark, lip, female ? 3 : 2.2); }
+  else if (shape === 'U') { ell(0, 1, 4.5, 3.8, dark, lip, female ? 3.4 : 2.6); }
+  else if (shape === 'teeth' || shape === 'wide' || shape === 'open') {
+    const w = shape === 'wide' ? 14 : 10.5, d = shape === 'wide' ? 13 : shape === 'open' ? 14 : 9;
+    const m = () => { X.moveTo(-w, 0); X.quadraticCurveTo(0, -4, w, 0); X.quadraticCurveTo(0, d, -w, 0); X.closePath(); };
+    path(m, dark); X.save(); X.beginPath(); m(); X.clip();
+    if (shape !== 'open') rect(-w, -4, 2 * w, shape === 'wide' ? 6 : 5, '#fff'); else ell(0, d * 0.55, 6.5, 3.6, '#e0485a');
+    X.restore(); X.strokeStyle = lip; X.lineWidth = female ? 2.6 : 1.8; X.beginPath(); m(); X.stroke();
+  } else if (shape === 'smile') {
+    if (female) path(() => { X.moveTo(-13, -3); X.quadraticCurveTo(0, 6, 13, -3); X.quadraticCurveTo(0, 11, -13, -3); }, lip, OL, 1.2);
+    else { X.strokeStyle = '#6b3426'; X.lineWidth = 2.6; X.beginPath(); X.moveTo(-13, -3); X.quadraticCurveTo(0, 8, 13, -3); X.stroke(); }
+  }
+  X.restore();
+}
+function hand(kind, skin) {
+  if (kind === 'open') {
+    for (let i = 0; i < 4; i++) { X.save(); X.translate(-6 + i * 4.2, 17); X.rotate(rad(-14 + i * 9)); path(() => { X.roundRect(-2.4, 0, 4.8, 13 - Math.abs(i - 1.5) * 1.6, 2.4); }, skin, OL, 1.3); X.restore(); }
+    X.save(); X.translate(8, 8); X.rotate(rad(-55)); path(() => { X.roundRect(-2.6, 0, 5.2, 11, 2.6); }, skin, OL, 1.3); X.restore();
+    ell(0, 10, 9.5, 10, skin, OL, 1.4);
+  } else if (kind === 'point') {
+    X.save(); X.translate(3, 15); path(() => { X.roundRect(-2.8, 0, 5.6, 16, 2.8); }, skin, OL, 1.3); X.restore();
+    ell(0, 9, 11, 11.5, skin, OL, 1.4); ell(-7, 4, 4, 6, skin, OL, 1.1); X.strokeStyle = OL; X.lineWidth = 1; X.beginPath(); X.moveTo(-6, 14); X.lineTo(-1, 15); X.stroke();
+  } else { ell(0, 12, 8.5, 13, skin, OL, 1.4); ell(-6, 6, 3.5, 6, skin, OL, 1.2); }
+}
+function arm(a, skin, sleeve, sleeveLen, bangles, w) {
+  X.save(); X.rotate(rad(a.sh));
+  limb(78, w + 4, w, skin); if (sleeveLen > 0) limb(Math.min(sleeveLen, 80), w + 10, w + 7, sleeve);
+  X.translate(0, 76); X.rotate(rad(a.el));
+  limb(68, w, w - 4, skin); if (sleeveLen > 80) limb(sleeveLen - 78, w + 7, w + 5, sleeve);
+  if (bangles) { [['#d61f3a', 54], ['#1f9a4a', 58], ['#d61f3a', 62]].forEach(([c, y]) => rect(-(w - 2) / 2 - 1, y, w, 3.4, c, OL, 0.6)); }
+  X.translate(0, 66); hand(a.hand || 'rest', skin);
+  X.restore();
+}
+
+/* ---------------- CHARACTERS (model-sheet locked) ---------------- */
+const MEERA = { name: 'Meera', skin: '#f3c39b', female: true, lip: '#c8102e', kurta: '#d4efa4', kurtaDark: '#a9cf78', dupatta: '#16907f', dupattaDark: '#0d5f53', salwar: '#2bb3a0', salwarDark: '#1c8a7b', hair: '#121010', facing: 1 };
+const RAVI = { name: 'Ravi', skin: '#d9a273', female: false, lip: '#8a4a38', shirt: '#9b6d72', shirtDark: '#7a5257', pants: '#686a74', hair: '#151213', facing: -1 };
+
+function head(c, s) {
+  const f = c.facing, tx = f * 5 + s.look * 4, sk = c.skin;
+  X.save(); X.rotate(rad(s.tilt || 0));
+  if (c.female) {
+    ell(-f * 5, -6, 46, 52, c.hair, OL, 2);                       // back hair
+    ell(f * 36, 14, 3.5, 3.5, '#e3b23c', OL, 1);                  // earring (near side)
+  } else {
+    ell(-39, 2, 7, 11, sk, OL, 1.8); ell(39, 2, 7, 11, sk, OL, 1.8); // ears
+  }
+  path(() => { X.moveTo(-38, -10); X.bezierCurveTo(-38, -52, 38, -52, 38, -10); X.bezierCurveTo(38, 24, c.female ? 14 : 20, 50, 0, 50); X.bezierCurveTo(c.female ? -14 : -20, 50, -38, 24, -38, -10); X.closePath(); }, sk, OL, 2.2);
+  // airbrush shading
+  let g = X.createRadialGradient(tx - 20, 16, 1, tx - 20, 16, 14); g.addColorStop(0, c.female ? 'rgba(255,95,95,0.45)' : 'rgba(170,80,50,0.18)'); g.addColorStop(1, 'rgba(255,95,95,0)'); X.fillStyle = g; X.fillRect(tx - 36, 0, 32, 32);
+  g = X.createRadialGradient(tx + 20, 16, 1, tx + 20, 16, 14); g.addColorStop(0, c.female ? 'rgba(255,95,95,0.45)' : 'rgba(170,80,50,0.18)'); g.addColorStop(1, 'rgba(255,95,95,0)'); X.fillStyle = g; X.fillRect(tx + 4, 0, 32, 32);
+  // front hair
+  if (c.female) path(() => { X.moveTo(-41, 6); X.bezierCurveTo(-47, -48, -12, -62, f * 4, -57); X.bezierCurveTo(14, -62, 47, -48, 41, 6); X.bezierCurveTo(35, -22, 16, -35, f * 4 + 2, -37); X.bezierCurveTo(-14, -35, -35, -22, -41, 6); X.closePath(); }, c.hair, OL, 1.6);
+  else path(() => { X.moveTo(-41, -2); X.bezierCurveTo(-48, -50, -20, -66, 6, -62); X.bezierCurveTo(30, -64, 50, -46, 41, -2); X.bezierCurveTo(38, -22, 30, -32, 14, -34); X.bezierCurveTo(0, -30, -20, -36, -30, -28); X.bezierCurveTo(-36, -20, -39, -10, -41, -2); X.closePath(); }, c.hair, OL, 1.6);
+  X.strokeStyle = 'rgba(255,255,255,0.18)'; X.lineWidth = 3; X.beginPath(); X.moveTo(-20, -48); X.quadraticCurveTo(-2, -56, 18, -50); X.stroke();
+  if (c.female) { ell(tx, -26, 3.2, 3.2, '#c8102e'); } // bindi
+  // brows
+  const by = -18 - (s.brow || 0) * 4;
+  X.strokeStyle = '#1c1210'; X.lineWidth = c.female ? 2.6 : 3.6;
+  [[-1], [1]].forEach(([k]) => { X.beginPath(); X.moveTo(tx + k * 8, by + 2); X.quadraticCurveTo(tx + k * 17, by - 5, tx + k * 27, by + 1); X.stroke(); });
+  // eyes
+  const px = s.look * 3.4, py = s.lookY || 0;
+  eye(tx - 17, -2, 12.5, 8.5, s.lid, px, py, sk, c.female); eye(tx + 17, -2, 12.5, 8.5, s.lid, px, py, sk, c.female);
+  // nose
+  X.strokeStyle = 'rgba(110,55,30,0.75)'; X.lineWidth = 1.8; X.beginPath(); X.moveTo(tx + f * 2, 6); X.quadraticCurveTo(tx + f * 6, 16, tx, 19); X.stroke();
+  mouth(tx, 32, s.mouth, c.lip, c.female);
+  X.restore();
+}
+function braid() {
+  for (let i = 0; i < 11; i++) { const y = -232 + i * 17, x = -38 - i * 1.2 + (i % 2 ? 3 : -3); ell(x, y, 10 - i * 0.35, 11, '#141111', OL, 1.4); X.strokeStyle = 'rgba(255,255,255,0.2)'; X.lineWidth = 1.5; X.beginPath(); X.moveTo(x - 4, y - 5); X.lineTo(x + 3, y + 3); X.stroke(); }
+  path(() => { X.moveTo(-50, -48); X.lineTo(-38, -48); X.lineTo(-40, -28); X.lineTo(-48, -28); X.closePath(); }, '#d61f3a', OL, 1);
+  path(() => { X.moveTo(-50, -28); X.lineTo(-38, -28); X.lineTo(-36, -10); X.lineTo(-52, -10); X.closePath(); }, '#141111', OL, 1.2);
+}
+// s: {x,y(hip), legL, legR, bob, armL, armR, tilt, look, lid, mouth, brow, seated}
+function drawMeera(s) {
+  const c = MEERA; X.save(); X.translate(s.x, s.y - (s.bob || 0));
+  if (!s.seated) {
+    [[-16, s.legL, c.salwarDark], [16, s.legR, c.salwar]].forEach(([x, a, col]) => {
+      X.save(); X.translate(x, 10); X.rotate(rad(a)); limb(232, 50, 22, col);
+      X.strokeStyle = 'rgba(0,0,0,0.18)'; X.lineWidth = 2; for (let k = 0; k < 3; k++) { X.beginPath(); X.moveTo(-10 + k * 8, 120); X.quadraticCurveTo(-6 + k * 8, 170, -4 + k * 6, 215); X.stroke(); }
+      rect(-12, 218, 24, 10, col, OL, 1.5);
+      X.translate(0, 236); X.rotate(rad(-a)); ell(c.facing * 9, 0, 16, 6, c.skin, OL, 1.5); rect(-8 + c.facing * 9 - 8, 5, 32, 4, '#6b3d1e', OL, 1);
+      X.restore();
+    });
+  }
+  // kurta
+  path(() => { X.moveTo(-48, -176); X.quadraticCurveTo(-58, -100, -60, 0); X.lineTo(-64, 95); X.lineTo(64, 95); X.lineTo(60, 0); X.quadraticCurveTo(58, -100, 48, -176); X.quadraticCurveTo(0, -186, -48, -176); X.closePath(); }, c.kurta, OL, 2.2);
+  X.strokeStyle = c.kurtaDark; X.lineWidth = 2; [[-30], [8], [34]].forEach(([x]) => { X.beginPath(); X.moveTo(x, -40); X.quadraticCurveTo(x + 4, 30, x - 2, 92); X.stroke(); });
+  for (let i = 0; i < 6; i++) ell(-44 + i * 18, 70 + (i % 2) * 8, 3, 3, '#ffffff', '#8bb05f', 0.8);
+  // dupatta across both shoulders
+  path(() => { X.moveTo(-56, -178); X.quadraticCurveTo(0, -112, 56, -178); X.lineTo(58, -148); X.quadraticCurveTo(0, -70, -58, -148); X.closePath(); }, c.dupatta, OL, 2);
+  X.strokeStyle = c.dupattaDark; X.lineWidth = 2.5; X.beginPath(); X.moveTo(-56, -150); X.quadraticCurveTo(0, -74, 56, -150); X.stroke();
+  rect(-62, -170, 16, 200, c.dupatta, OL, 1.8); rect(46, -170, 16, 200, c.dupatta, OL, 1.8);
+  path(() => { X.moveTo(-12, -181); X.lineTo(0, -160); X.lineTo(12, -181); X.closePath(); }, c.skin, OL, 1.4);
+  // arms
+  X.save(); X.translate(-47, -168); arm(s.armL, c.skin, c.kurta, 100, true, 18); X.restore();
+  X.save(); X.translate(47, -168); arm(s.armR, c.skin, c.kurta, 100, true, 18); X.restore();
+  rect(-10, -200, 20, 24, c.skin, OL, 1.6);
+  X.save(); X.translate(0, -245); head(c, s); X.restore();
+  braid();
+  X.restore();
+}
+function drawRavi(s) {
+  const c = RAVI; X.save(); X.translate(s.x, s.y - (s.bob || 0));
+  if (!s.seated) {
+    [[-18, s.legL || 0], [18, s.legR || 0]].forEach(([x, a]) => { X.save(); X.translate(x, 4); X.rotate(rad(a)); limb(240, 40, 30, c.pants); X.translate(0, 244); X.rotate(rad(-a)); ell(c.facing * 8, 0, 20, 8, '#2c1d14', OL, 1.4); X.restore(); });
+  }
+  path(() => { X.moveTo(-56, -172); X.quadraticCurveTo(-62, -90, -58, 12); X.lineTo(58, 12); X.quadraticCurveTo(62, -90, 56, -172); X.quadraticCurveTo(0, -184, -56, -172); X.closePath(); }, c.shirt, OL, 2.2);
+  X.strokeStyle = c.shirtDark; X.lineWidth = 2; X.beginPath(); X.moveTo(0, -164); X.lineTo(0, 10); X.stroke();
+  [-140, -110, -80, -50, -20].forEach(y => ell(3, y, 2.4, 2.4, '#e9dcd4', OL, 0.8));
+  rect(-42, -138, 26, 24, null, c.shirtDark, 1.8);
+  X.strokeStyle = 'rgba(0,0,0,0.15)'; X.lineWidth = 2; [[-36], [36]].forEach(([x]) => { X.beginPath(); X.moveTo(x, -120); X.quadraticCurveTo(x * 1.1, -40, x, 8); X.stroke(); });
+  rect(-11, -200, 22, 26, c.skin, OL, 1.6);
+  path(() => { X.moveTo(-24, -184); X.lineTo(-2, -158); X.lineTo(-22, -166); X.closePath(); }, '#b48a8e', OL, 1.6);
+  path(() => { X.moveTo(24, -184); X.lineTo(2, -158); X.lineTo(22, -166); X.closePath(); }, '#b48a8e', OL, 1.6);
+  X.save(); X.translate(-52, -166); arm(s.armL, c.skin, c.shirt, 140, false, 20); X.restore();
+  X.save(); X.translate(52, -166); arm(s.armR, c.skin, c.shirt, 140, false, 20); X.restore();
+  X.save(); X.translate(0, -245); head(c, s); X.restore();
+  X.restore();
+}
+
+/* ---------------- TIMING SYSTEMS (from the skill) ---------------- */
+// Blink: 7-frame shape sequence on an automatic ~57-frame timer, occasional double blink.
+const BLINK = [0.5, 0.78, 1, 1, 1, 0.78, 0.5];
+function lidAt(f, offset) {
+  const k = ((f - offset) % 57 + 57) % 57, n = Math.floor((f - offset) / 57);
+  if (k < BLINK.length) return BLINK[k];
+  if (n % 4 === 2 && k >= 9 && k < 9 + BLINK.length) return BLINK[k - 9]; // double blink
+  return 0;
+}
+// Lip-sync: sprite swaps held 4-6 frames, back to closed at phrase breaks (~1 s).
+function lipTrack(start, end, seed) {
+  const r = mulberry(seed), seq = []; let f = start, last = 'closed', sinceBreak = 0;
+  const pool = ['O', 'teeth', 'wide', 'open', 'U', 'teeth'];
+  while (f < end) {
+    let shape, hold = 4 + Math.floor(r() * 3);
+    if (sinceBreak >= 26 + Math.floor(r() * 8)) { shape = 'closed'; hold = 4; sinceBreak = 0; }
+    else { do { shape = pool[Math.floor(r() * pool.length)]; } while (shape === last); sinceBreak += hold; }
+    seq.push([f, Math.min(f + hold, end), shape]); last = shape; f += hold;
+  }
+  return f2 => { for (const [a, b, sh] of seq) if (f2 >= a && f2 < b) return sh; return 'closed'; };
+}
+// Gesture: rise 7 frames (ease-out), hold, return 7 frames.
+function gesture(f, a, b, rest, pose) {
+  let t = f < a ? 0 : f < a + 7 ? easeOut((f - a) / 7) : f < b ? 1 : f < b + 7 ? 1 - smooth((f - b) / 7) : 0;
+  return { sh: lerp(rest.sh, pose.sh, t), el: lerp(rest.el, pose.el, t), hand: t > 0.6 ? pose.hand : rest.hand };
+}
+
+/* ---------------- SCRIPT ---------------- */
+const SHOTS = [
+  { name: 'A wide: Meera walks in', a: 0, b: 135 },
+  { name: 'B two-shot: dialogue + push-in', a: 135, b: 315 },
+  { name: 'C single: Ravi points', a: 315, b: 450 },
+  { name: 'D reaction: Meera smiles', a: 450, b: 510 },
+];
+const TOTAL = 510;
+const LINES = [
+  { who: 'M', a: 145, b: 236, text: 'Meera: Ravi, tum yahan? Main tumhe poore gaon mein dhoondh rahi thi!' },
+  { who: 'R', a: 250, b: 306, text: 'Ravi: Arre Meera, baitho baitho.' },
+  { who: 'R', a: 326, b: 425, text: 'Ravi: Woh dekho, chaiwala garam chai la raha hai!' },
+];
+const lipM = lipTrack(145, 236, 11), lipR1 = lipTrack(250, 306, 23), lipR2 = lipTrack(326, 425, 37);
+const SEAT_M = { x: 1110, y: 722 }, SEAT_R = { x: 1400, y: 722 };
+const RESTL = { sh: 10, el: -88, hand: 'rest' }, RESTR = { sh: -10, el: 88, hand: 'rest' };
+
+function speaking(f) { for (const l of LINES) if (f >= l.a && f < l.b) return l; return null; }
+
+function meeraState(f) {
+  const s = { lid: lidAt(f, 13), mouth: 'closed', brow: 0, look: 1, tilt: 2 * Math.sin(f / 31), seated: true, x: SEAT_M.x, y: SEAT_M.y, armL: RESTL, armR: RESTR };
+  if (f < 135) { // walk: step 15 f, cycle 30 f, stride-matched travel
+    const WALK_END = 104, SETTLE = 12;
+    const ph = 2 * Math.PI * Math.min(f, WALK_END) / 30;
+    let amp = 14; if (f > WALK_END) amp = 14 * (1 - smooth((f - WALK_END) / SETTLE));
+    const leg = amp * Math.sin(ph);
+    const travel = f <= WALK_END ? f * 8 : WALK_END * 8 + 8 * SETTLE * 0.5 * easeOut((f - WALK_END) / SETTLE);
+    Object.assign(s, { seated: false, x: -80 + travel, y: 445, legL: leg, legR: -leg, bob: 4 * Math.abs(Math.cos(ph)) * (amp / 14),
+      armL: { sh: 8 - leg * 0.8, el: -6, hand: 'rest' }, armR: { sh: -8 - leg * 0.8, el: 6, hand: 'rest' }, look: 0.6, tilt: 1.5 * Math.sin(ph) });
+    if (f > 116) s.look = 1, s.brow = 0.6 * smooth((f - 116) / 6);
+    return s;
+  }
+  const L = speaking(f);
+  if (L && L.who === 'M') { s.mouth = lipM(f); s.brow = 0.8; s.tilt += 2.5 * Math.sin(f / 5.5); }
+  s.armR = gesture(f, 160, 215, RESTR, { sh: -58, el: -52, hand: 'open' });
+  if (f >= 450) { // reaction: smile + nod
+    const t = f - 450; s.mouth = t > 6 ? 'smile' : 'closed'; s.brow = 0.7; s.tilt = 3 * Math.sin(t / 5) * Math.exp(-t / 40); s.lookY = 1.5 * Math.sin(t / 5); s.look = 1;
+  }
+  return s;
+}
+function raviState(f) {
+  const s = { lid: lidAt(f, 41), mouth: 'closed', brow: 0, look: -1, tilt: -1.8 * Math.sin(f / 37), seated: true, x: SEAT_R.x, y: SEAT_R.y, armL: RESTL, armR: RESTR };
+  if (f < 135) { // sipping-tea idle, notices Meera at ~f95: eye turn over 6 frames
+    const t = smooth((f - 95) / 6); s.look = lerp(0, -1, t); s.lookY = lerp(2.5, 0, t); s.brow = 0.5 * t;
+  }
+  const L = speaking(f);
+  if (L && L.who === 'R') { s.mouth = L.a === 250 ? lipR1(f) : lipR2(f); s.brow = 0.6; s.tilt += 2.5 * Math.sin(f / 6); }
+  if (f >= 250 && f < 315) s.armL = gesture(f, 256, 300, RESTL, { sh: 68, el: 42, hand: 'open' });
+  if (f >= 315) { s.armL = gesture(f, 340, 412, RESTL, { sh: 64, el: 46, hand: 'point' }); if (f > 338 && f < 418) s.look = -1.2; }
+  return s;
+}
+
+function camera(f) {
+  if (f < 135) return { cx: 800, cy: 450, w: 1600 };
+  if (f < 315) { const t = smooth((f - 135) / 180); return { cx: 1255, cy: lerp(562, 556, t), w: lerp(700, 640, t) }; }
+  if (f < 450) { const t = smooth((f - 315) / 135); return { cx: 1372, cy: 528, w: lerp(410, 385, t) }; }
+  const t = smooth((f - 450) / 60); return { cx: 1132, cy: 528, w: lerp(410, 395, t) };
+}
+
+function renderFrame(f) {
+  X.setTransform(1, 0, 0, 1, 0, 0); X.fillStyle = '#000'; X.fillRect(0, 0, 854, 480);
+  const cam = camera(f), sc = 854 / cam.w, h = cam.w * 480 / 854;
+  X.setTransform(sc, 0, 0, sc, -(cam.cx - cam.w / 2) * sc, -(cam.cy - h / 2) * sc);
+  X.filter = 'blur(0.7px)'; X.drawImage(plate, 0, 0); X.filter = 'none';
+  const m = meeraState(f), r = raviState(f);
+  if (m.seated) drawMeera(m);
+  drawRavi(r);
+  drawTable();
+  kulhad(1180, 640, f); kulhad(1335, 640, f + 20);
+  // forearms resting on the table sit in front of it: redraw arms only for seated characters
+  if (m.seated) { X.save(); X.translate(m.x, m.y); X.save(); X.translate(-47, -168); arm(m.armL, MEERA.skin, MEERA.kurta, 100, true, 18); X.restore(); X.save(); X.translate(47, -168); arm(m.armR, MEERA.skin, MEERA.kurta, 100, true, 18); X.restore(); X.restore(); }
+  X.save(); X.translate(r.x, r.y); X.save(); X.translate(-52, -166); arm(r.armL, RAVI.skin, RAVI.shirt, 140, false, 20); X.restore(); X.save(); X.translate(52, -166); arm(r.armR, RAVI.skin, RAVI.shirt, 140, false, 20); X.restore(); X.restore();
+  if (!m.seated) drawMeera(m);
+  // subtitles (screen space)
+  X.setTransform(1, 0, 0, 1, 0, 0);
+  const L = speaking(f);
+  if (L) { X.font = 'bold 20px "Liberation Sans", "DejaVu Sans", sans-serif'; X.textAlign = 'center'; X.lineWidth = 5; X.strokeStyle = 'rgba(0,0,0,0.85)'; X.strokeText(L.text, 427, 458); X.fillStyle = '#fff59a'; X.fillText(L.text, 427, 458); }
+}
+
+/* ---------------- CHARACTER LOCK SHEET ---------------- */
+function renderSheet() {
+  C.width = 1600; C.height = 900; X.setTransform(1, 0, 0, 1, 0, 0);
+  X.fillStyle = '#f7f2e8'; X.fillRect(0, 0, 1600, 900);
+  X.fillStyle = '#2a1f1a'; X.font = 'bold 34px "Liberation Sans", sans-serif'; X.textAlign = 'left';
+  X.fillText('Character Lock Sheet: Meera & Ravi (tea-stall pair, clips 06/07)', 40, 52);
+  X.font = '18px "Liberation Sans", sans-serif'; X.fillStyle = '#555';
+  X.fillText('Never change costume colour, braid side, bangles, bindi or proportions between shots.', 40, 82);
+  const base = { lid: 0, mouth: 'closed', brow: 0, look: 0, tilt: 0, seated: false, legL: 0, legR: 0, armL: { sh: 8, el: -4, hand: 'rest' }, armR: { sh: -8, el: 4, hand: 'rest' } };
+  drawMeera({ ...base, x: 210, y: 560 }); drawRavi({ ...base, x: 520, y: 560, armL: { sh: 8, el: -4, hand: 'rest' } });
+  X.fillStyle = '#2a1f1a'; X.font = 'bold 22px "Liberation Sans", sans-serif'; X.textAlign = 'center';
+  X.fillText('MEERA', 210, 860); X.fillText('RAVI', 520, 860);
+  const sw = (x, y, cols) => cols.forEach(([c, n], i) => { rect(x, y + i * 26, 22, 20, c, OL, 1); X.fillStyle = '#333'; X.font = '14px "Liberation Sans", sans-serif'; X.textAlign = 'left'; X.fillText(n + ' ' + c, x + 30, y + 15 + i * 26); });
+  // mouth sets
+  X.textAlign = 'left'; X.fillStyle = '#2a1f1a'; X.font = 'bold 20px "Liberation Sans", sans-serif';
+  X.fillText('Mouth sprites (hold 4-6 frames each)', 720, 130);
+  MOUTHS.forEach((m, i) => {
+    [[MEERA, 175], [RAVI, 265]].forEach(([c, y]) => { const x = 760 + i * 118; X.save(); X.translate(x, y); X.scale(2.4, 2.4); ell(0, 2, 20, 16, c.skin, OL, 0.8); mouth(0, 2, m, c.lip, c.female); X.restore(); });
+    X.fillStyle = '#333'; X.font = '15px "Liberation Sans", sans-serif'; X.textAlign = 'center'; X.fillText(m, 760 + i * 118, 330);
+  });
+  // blink frames
+  X.textAlign = 'left'; X.fillStyle = '#2a1f1a'; X.font = 'bold 20px "Liberation Sans", sans-serif';
+  X.fillText('Blink: 7 frames, auto-timer every ~57 frames (~1.9 s), occasional double blink', 720, 390);
+  [0, 0.5, 0.78, 1, 1, 1, 0.78, 0.5, 0].forEach((l, i) => { const x = 760 + i * 92; X.save(); X.translate(x, 440); X.scale(2, 2); ell(0, 0, 21, 14, MEERA.skin, OL, 0.6); eye(0, 0, 12.5, 8.5, l, 0, 0, MEERA.skin, true); X.restore(); X.fillStyle = '#333'; X.font = '14px "Liberation Sans", sans-serif'; X.textAlign = 'center'; X.fillText('f' + i, x, 485); });
+  // hands
+  X.textAlign = 'left'; X.fillStyle = '#2a1f1a'; X.font = 'bold 20px "Liberation Sans", sans-serif';
+  X.fillText('Hand sprites (swap on 1 frame while arm holds)', 720, 535);
+  ['rest', 'open', 'point'].forEach((k, i) => { const x = 790 + i * 150; X.save(); X.translate(x, 555); X.scale(2.6, 2.6); hand(k, MEERA.skin); X.restore(); X.fillStyle = '#333'; X.font = '15px "Liberation Sans", sans-serif'; X.textAlign = 'center'; X.fillText(k, x, 680); });
+  // swatches
+  X.textAlign = 'left'; X.fillStyle = '#2a1f1a'; X.font = 'bold 20px "Liberation Sans", sans-serif'; X.fillText('Colour lock', 1260, 535);
+  sw(1260, 552, [[MEERA.kurta, 'kurta'], [MEERA.dupatta, 'dupatta'], [MEERA.salwar, 'salwar'], [MEERA.skin, 'skin'], [MEERA.lip, 'lips']]);
+  sw(1260, 692, [[RAVI.shirt, 'shirt'], [RAVI.pants, 'trousers'], [RAVI.skin, 'skin']]);
+  X.fillStyle = '#555'; X.font = '16px "Liberation Sans", sans-serif'; X.textAlign = 'left';
+  ['Meera: braid over screen-LEFT shoulder, red+green bangles both wrists, bindi, gold earring.', 'Ravi: clean-shaven, side-parted hair, collar + 5 buttons, chest pocket, full sleeves.', 'Both: ~5.7 heads tall, thin dark outline, flat fill + cheek airbrush.'].forEach((t, i) => X.fillText(t, 720, 812 + i * 26));
+}
+window.renderFrame = renderFrame; window.renderSheet = renderSheet; window.TOTAL = TOTAL;
+</script></body></html>
