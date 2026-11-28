@@ -24,7 +24,7 @@ class Writer:
             enc = ['-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p10le', '-vendor', 'apl0']
             fmt = 'rgba'
         else:
-            enc = ['-c:v', 'libx264', '-profile:v', 'high444', '-pix_fmt', 'yuv444p', '-crf', '10', '-preset', 'slow', '-movflags', '+faststart']
+            enc = ['-c:v', 'libx264', '-profile:v', 'high444', '-pix_fmt', 'yuv444p', '-crf', '10', '-preset', 'slow', '-threads', '3', '-x264-params', 'rc-lookahead=20', '-movflags', '+faststart']
             fmt = 'rgb24'
         self.p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', fmt, '-s', f'{OW}x{OH}', '-r', str(FPS), '-i', '-']
                                   + enc + [path], stdin=subprocess.PIPE)
