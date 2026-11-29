@@ -145,6 +145,7 @@ def eye_parts(img, box, px, glasses=False):
     # smooth sampled skin along the eye so the lid has no vertical streaks
     sg = max(1.5, 2.0 * px)
     above = ndimage.gaussian_filter1d(above, sg, axis=0, mode='nearest'); below = ndimage.gaussian_filter1d(below, sg, axis=0, mode='nearest')
+    above = above * 0.45 + skin[None, :] * 0.55; below = below * 0.45 + skin[None, :] * 0.55   # lid = face skin tone, not eyeshadow
     lwm = float(np.median(lw[(lw > 0) & (lw < np.percentile(lw, 60) + 1)])) if (lw > 0).any() else 3.0
     # smooth contours: lid starts under the original upper lash line and closes onto the bottom contour
     upper = ndimage.gaussian_filter1d(np.minimum(bs + lw, top + (bot - top) * 0.35).astype(float), sg * 3.0, mode="nearest")
@@ -260,7 +261,7 @@ class Character:
         # mouth sprites: scale from detected lips, else from the eye-pair scale
         rest = self.mouth_src['REST']
         eye_pair_w = R['x1'] - L['x0']
-        if M.get('how', '').startswith('lips'): km = (M['x1'] - M['x0']) / rest.shape[1]
+        if M.get('how', '').startswith('lips'): km = (M['x1'] - M['x0']) / rest.shape[1] * 1.2   # sprite lips are drawn narrower than the pose lips
         else: km = eye_pair_w * 0.40 / rest.shape[1]
         km = float(np.clip(km, eye_pair_w * 0.36 / rest.shape[1], eye_pair_w * 0.70 / rest.shape[1]))
         mc = ((M['x0'] + M['x1']) / 2, (M['y0'] + M['y1']) / 2)
@@ -275,14 +276,17 @@ class Character:
         lipc = np.array((M.get('lip_pose_colour') if self.ovr.get('match_pose_lips') else None) or self.rig.get('lip_colour', [200, 30, 40]), np.float32)
         hole = np.zeros((H, W), bool)
         centres = [mc] + ([tuple(M['orig_c'])] if M.get('orig_c') and M.get('how', '').endswith('anchored') else [])
+        op = img[..., 3] > 200
+        lipness = np.sqrt(((img[..., :3] - skin) ** 2).sum(-1))
         for c0 in centres:   # erase the drawn mouth both where the sprite goes and where the sheet drew it
-            hole |= ((((xx - c0[0]) / (mw * 0.72)) ** 2 + ((yy - c0[1]) / (mh * 1.25)) ** 2) < 1) & (yy > c0[1] - mh * 1.0)
-            # the drawn mouth may be bigger (open mouth on the gesture pose): every non-skin pixel near it
-            near = (((xx - c0[0]) / (mw * 0.95)) ** 2 + ((yy - c0[1]) / (mw * 0.55)) ** 2 < 1) & (yy > c0[1] - mw * 0.20)
-            hole |= ndimage.binary_dilation(near & nonskin & (img[..., 3] > 200), iterations=int(2 * self.px)) & near
-            around = ((xx - c0[0]) / (mw * 1.15)) ** 2 + ((yy - c0[1]) / (mw * 0.8)) ** 2 < 1
-            lipm = around & (np.sqrt(((img[..., :3] - lipc) ** 2).sum(-1)) < 85) & (img[..., 3] > 200)
-            hole |= ndimage.binary_dilation(lipm, iterations=int(3 * self.px)) & around
+            # the drawn lips = non-skin region grown from the mouth centre (stops at skin, so the nose stays)
+            box = (np.abs(xx - c0[0]) < mw * 1.0) & (yy > c0[1] - mw * 0.42) & (yy < c0[1] + mw * 0.6)
+            seed = (((xx - c0[0]) / (mw * 0.12)) ** 2 + ((yy - c0[1]) / (mh * 0.25)) ** 2 < 1) & (lipness > 45) & op
+            lips = ndimage.binary_propagation(seed, mask=(lipness > 45) & op & box) if seed.any() else np.zeros((H, W), bool)
+            lips = ndimage.binary_closing(lips, iterations=max(1, int(2 * self.px)))
+            hole |= ndimage.binary_dilation(lips, iterations=max(2, int(3 * self.px)))
+            # where the sprite will sit, also clear a small core (the sprite's own outline covers it)
+            hole |= (((xx - c0[0]) / (mw * 0.55)) ** 2 + ((yy - c0[1]) / (mh * 0.9)) ** 2 < 1)
         # moustache overlay: dark hair pixels around/above the mouth, redrawn (soft edge) over the mouth sprite
         mo_reg = (np.abs(xx - mc[0]) < mw * 1.3) & (yy > mc[1] - dist * 0.45) & (yy < mc[1] + mh * 0.9) & (img[..., 3] > 200)
         mx = img[..., :3].max(-1); mn = img[..., :3].min(-1)
@@ -290,7 +294,7 @@ class Character:
                               np.clip((34 - (mx - mn)) / 10, 0, 1) * (mx > 120) * (yy < mc[1] - mh * 0.1))   # grey moustache
         must = img.copy(); must[..., 3] = np.where(mo_reg, hairness * 255, 0)
         has_moustache = ((must[..., 3] > 128) & (yy < mc[1] - mh * 0.1)).sum() > dist * dist * 0.05   # hair ABOVE the mouth
-        fill = hole & (img[..., 3] > 200)
+        fill = hole & ndimage.binary_erosion(img[..., 3] > 250, iterations=max(3, int(5 * self.px)))   # never touch the face silhouette
         if has_moustache: fill = fill | (mo_reg & (hairness > 0.3))     # repaint skin under the moustache too (no dark bleed)
         clean = inpaint_skin(img, fill)
         chin = lc[1] + dist * 1.55; neck = lc[1] + dist * 2.05

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'green-screen-animation', 'tools')); sys.path.insert(0, HERE)
 from rig import Character, blink_state
-import lipsync
+import lipsync, props
 
 OW, OH, FPS = 1920, 1080, 30
 
@@ -60,8 +60,33 @@ class Story:
         if 'fog' in fx: canvas = self.add_fog(canvas, t, x0, y0, Z)
         if 'steam' in fx: canvas = self.add_steam(canvas, t, shot['steam'], x0, y0, Z)
         if 'flame' in fx: canvas = self.add_flame(canvas, t, shot['flame'], x0, y0, Z)
+        if 'flame2' in fx: canvas = self.add_flame(canvas, t + 0.37, shot['flame2'], x0, y0, Z)
+        if 'wisps' in fx: canvas.alpha_composite(props.wisps((OW, OH), t, ((shot['wisps'][0] - x0) * Z, (shot['wisps'][1] - y0) * Z), Z=Z))
+        def draw_props(front):
+          nonlocal canvas
+          for pr in [q for q in shot.get('props', []) if bool(q.get('front')) == front]:   # props in the set (world coords, bottom-centre)
+              ow = max(8, int(round(pr['w'] * Z / 4)) * 4); lt = t - shot['t0']
+              if pr['kind'] == 'tadka': pim = props.tadka_pan(ow, lt, pr['events'])
+              elif pr['kind'] == 'dibbi': pim = props.dibbi(ow, min(1.0, max(0.0, (lt - pr.get('close', 1e9)) / 0.7)) if 'close' in pr else pr.get('lid', 1.0))
+              else:
+                  big = self.prop_img(pr['kind'], 2000)[0]; pim = big.resize((ow, max(1, round(big.height * ow / big.width))), Image.LANCZOS)
+              L = (pr['x'] - x0) * Z - pim.width / 2; T = (pr['y'] - y0) * Z - pim.height
+              if pr.get('shadow', True):
+                  sh = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+                  ImageDraw.Draw(sh).ellipse([L + pim.width * 0.06, T + pim.height * 0.86, L + pim.width * 0.94, T + pim.height * 1.04], fill=(30, 15, 5, 90))
+                  canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(max(3, 12 * Z))))
+              self._paste(canvas, pim, int(round(L)), int(round(T)))
+              if pr.get('steam'): canvas = self.add_steam(canvas, t, [(pr['x'], pr['y'] - pr['w'] * 0.45, pr['w'] * 0.25)], x0, y0, Z)
+        draw_props(False)
+        self.emitters = []
         for a in sorted(shot.get('actors', []), key=lambda a: a.get('z', a['floor'])):
             self.draw_actor(canvas, a, f, t, x0, y0, Z)
+        draw_props(True)
+        if self.emitters and shot.get('held_steam', True):
+            canvas = self.add_steam(canvas, t, [(ex, ey - 20 * es, 180 * es) for ex, ey, es in self.emitters], x0, y0, Z)
+        if 'insert' in shot:
+            canvas = Image.fromarray(np.asarray(canvas.filter(ImageFilter.GaussianBlur(12)).convert('RGB'), np.float32).__mul__(0.85).astype(np.uint8)).convert('RGBA')
+            canvas = self.insert(canvas, shot, t)
         img = canvas.convert('RGB')
         if shot.get('grade') == 'flashback': img = self.flashback(img)
         # dips to black
@@ -88,6 +113,7 @@ class Story:
         P = C.poses[pose]
         img = self.face(a['id'], pose, mouth, eye).astype(np.float32)
         if pose == 'stand_talk' and arm_t > 0: img = C.gesture_arm(img, arm_t)
+        plan = self.hold_plan(a['id'], pose, a['hold']) if a.get('hold') else None
         head = 1.5 * math.sin(2 * math.pi * (f + seed * 7) / 180)
         breath = P['H'] * 0.006 * (0.5 - 0.5 * math.cos(2 * math.pi * (f + seed * 5) / 90))
         img = C.warp(pose, img, head_deg=head, breath=breath)
@@ -116,8 +142,107 @@ class Story:
             sx, sy = (X - x0) * Z, (Yf - y0) * Z; rx = a.get('shadow_w', 260) * s * Z
             d.ellipse([sx - rx, sy - rx * 0.16, sx + rx, sy + rx * 0.16], fill=80)
             canvas.paste((40, 25, 12), (0, 0), sh.filter(ImageFilter.GaussianBlur(max(2, 10 * s * Z))))
-        canvas.alpha_composite(spr, dest=(ox0, oy0)) if ox0 >= 0 and oy0 >= 0 else canvas.alpha_composite(
-            spr.crop((max(0, -ox0), max(0, -oy0), spr.width, spr.height)), dest=(max(0, ox0), max(0, oy0)))
+        self._paste(canvas, spr, ox0, oy0)
+        if plan is not None:
+            # prop at OUTPUT resolution (stays sharp in close-ups), then the hands again on top of its handles
+            kind, (px, py, pw), hmask, rim = plan
+            W0 = im.width - 2 * pad
+            if mirror: px = W0 - px - pw
+            ow = max(8, int(round(pw * s * Z / 4)) * 4)
+            pim, rimxy = self.prop_out(kind, ow)
+            PL = (X + (px + pad - ax) * s - x0) * Z; PT = (Yf + (py + pad - ay) * s - y0) * Z
+            self._paste(canvas, pim, int(round(PL)), int(round(PT)))
+            hm = Image.fromarray((hmask * 255).astype(np.uint8))
+            if mirror: hm = hm.transpose(Image.FLIP_LEFT_RIGHT)
+            hp = Image.new('L', (hm.width + 2 * pad, hm.height + 2 * pad), 0); hp.paste(hm, (pad, pad))
+            hm = hp.resize((ox1 - ox0, oy1 - oy0), Image.BILINEAR, box=box)
+            hand_layer = spr.copy(); hand_layer.putalpha(Image.fromarray(np.minimum(np.array(spr.getchannel('A')), np.array(hm))))
+            self._paste(canvas, hand_layer, ox0, oy0)
+            if rimxy is not None:
+                self.emitters.append((x0 + (PL + rimxy[0]) / Z, y0 + (PT + rimxy[1]) / Z, s))
+
+    @staticmethod
+    def _paste(canvas, spr, ox0, oy0):
+        if ox0 >= canvas.width or oy0 >= canvas.height: return
+        canvas.alpha_composite(spr.crop((max(0, -ox0), max(0, -oy0), spr.width, spr.height)), dest=(max(0, ox0), max(0, oy0)))
+
+    @functools.lru_cache(maxsize=32)
+    def prop_out(self, kind, w):
+        if kind == 'kadhai':
+            im, rim, _ = props.kadhai(w); return im, rim
+        return props.dibbi(w, 1.0), None
+
+    @functools.lru_cache(maxsize=16)
+    def hold_plan(self, cid, pose, kind):
+        """where the held prop sits in pose pixels: (kind, (x, y, w), hands_mask, None)"""
+        hs = self.hands(cid, pose)
+        if len(hs) < 2: return None
+        (lx, ly, lm), (rx, ry, rm) = hs
+        span = rx - lx
+        if kind == 'kadhai':
+            pw = span / 0.88; ref, (rcx, rcy), _ = props.kadhai(400); k = pw / 400
+            px = (lx + rx) / 2 - rcx * k; py = (ly + ry) / 2 - rcy * k - ref.height * k * 0.06
+            hmask = lm | rm
+        else:   # dibbi held in the (lower) hand on the lap
+            hx, hy, hm = max(hs, key=lambda h: h[1]); pw = span * 0.5
+            ref = props.dibbi(400, 1.0); k = pw / 400
+            px = hx - pw * 0.42; py = hy - ref.height * k * 0.7
+            hmask = hm & (np.mgrid[0:hm.shape[0], 0:hm.shape[1]][0] > hy)    # fingers below/around the tin
+        return (kind, (px, py, pw), hmask, None)
+
+    @functools.lru_cache(maxsize=16)
+    def hands(self, cid, pose):
+        """the two hands (skin blobs at the lower ends of the arms) in pose pixels: [(cx, cy, mask)]"""
+        C = self.char(cid); P = C.poses[pose]; img = P['img']; H, W = img.shape[:2]
+        skin = np.array(C.rig[pose].get('skin', [240, 180, 140]), np.float32)
+        sk = (np.sqrt(((img[..., :3] - skin) ** 2).sum(-1)) < 70) & (img[..., 3] > 200)
+        yy = np.mgrid[0:H, 0:W][0]
+        lo, hi = (0.33, 0.70) if pose.startswith('stand') else (0.40, 0.86)
+        sk &= (yy > H * lo) & (yy < H * hi)
+        from scipy import ndimage
+        lab, n = ndimage.label(ndimage.binary_opening(sk, iterations=2))
+        if n < 2: return []
+        sizes = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1)); big = sizes.max()
+        cxm = Character.feet_anchor(img)[0]
+        cands = []
+        for k in range(1, n + 1):
+            if sizes[k - 1] < big * 0.12: continue
+            ys, xs = np.where(lab == k); cands.append((ys.mean(), xs.mean(), k))
+        out = []
+        for side in (-1, 1):                                             # lowest skin blob on each side = the hand
+            sc = [c for c in cands if (c[1] - cxm) * side > 0]
+            if not sc: continue
+            _, _, k = max(sc)
+            m = lab == k; ys, xs = np.where(m)
+            out.append((float(xs.mean()), float(ys.mean()), ndimage.binary_dilation(m, iterations=3)))
+        return sorted(out, key=lambda h: h[0])
+
+    @functools.lru_cache(maxsize=8)
+    def prop_img(self, kind, w):
+        if kind == 'kadhai': return props.kadhai(int(w))
+        if kind == 'dibbi': return (props.dibbi(int(w), 1.0), None, None)
+        if kind == 'thali': return (props.thali_spices(int(w)), None, None)
+        if kind == 'kadhai_static': return (props.kadhai(int(w))[0], None, None)
+
+    # ---------------- inserts ----------------
+    def insert(self, canvas, shot, t):
+        ins = shot['insert']; u = smooth((t - shot['t0']) / max(1e-6, shot['t1'] - shot['t0'])); lt = t - shot['t0']
+        z = 1.0 + 0.08 * u; k = ins['kind']; base_w = ins.get('w', 1250)
+        cx, cy = OW / 2 + ins.get('dx', 0), OH / 2 + ins.get('dy', 60)
+        if k == 'tadka':
+            if 'flame' not in self.__dict__.get('_skip', ()):
+                canvas = self.add_flame(canvas, t, (cx / 1 + 0, cy + 300, 520), 0, 0, 1.0)
+            pim = props.tadka_pan(int(base_w * z), lt, ins['events'])
+        elif k == 'dibbi':
+            lid = min(1.0, max(0.0, (lt - ins.get('close', 99)) / 0.7)); pim = props.dibbi(int(base_w * z), lid)
+        else:
+            big = self.prop_img(k, int(base_w * 1.08))[0]; pim = big.resize((int(base_w * z), int(big.height * base_w * z / big.width)), Image.LANCZOS)
+        sh = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); d = ImageDraw.Draw(sh)
+        d.ellipse([cx - pim.width * 0.42, cy + pim.height * 0.38, cx + pim.width * 0.42, cy + pim.height * 0.56], fill=(0, 0, 0, 110))
+        canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(30)))
+        canvas.alpha_composite(pim, dest=(int(cx - pim.width / 2), int(cy - pim.height / 2)))
+        if ins.get('steam'): canvas = self.add_steam(canvas, t, [(cx, cy - pim.height * 0.25, pim.width * 0.25)], 0, 0, 1.0)
+        return canvas
 
     # ---------------- effects ----------------
     def add_fog(self, canvas, t, x0, y0, Z):
@@ -144,14 +269,34 @@ class Story:
         canvas.alpha_composite(lay.filter(ImageFilter.GaussianBlur(max(6, 28 * Z)))); return canvas
 
     def add_flame(self, canvas, t, src, x0, y0, Z):
-        wx, wy, w = src; lay = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-        fl = 0.85 + 0.15 * math.sin(t * 17) * math.sin(t * 7.3 + 1)
-        for k, (col, rr) in enumerate([((255, 120, 20, 150), 1.0), ((255, 190, 60, 170), 0.7), ((255, 240, 160, 190), 0.4)]):
-            rx = w * rr * Z * 0.5; ry = w * rr * Z * 0.75 * fl
-            ox, oy = (wx - x0) * Z, (wy - y0) * Z
-            d.ellipse([ox - rx, oy - ry * 1.6, ox + rx, oy + ry * 0.2], fill=col)
-        glow = lay.filter(ImageFilter.GaussianBlur(max(3, 14 * Z)))
-        canvas.alpha_composite(glow); canvas.alpha_composite(lay.filter(ImageFilter.GaussianBlur(max(1, 3 * Z)))); return canvas
+        """wood fire: flickering teardrop tongues (red -> orange -> yellow core) over a warm glow"""
+        wx, wy, w = src; ox, oy = (wx - x0) * Z, (wy - y0) * Z; W = w * Z
+        pad = int(W * 1.2); size = (int(W * 2.4), int(W * 2.2))
+        lay = Image.new('RGBA', size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay); bx, by = size[0] / 2, size[1] * 0.85
+        glow = Image.new('RGBA', size, (0, 0, 0, 0)); ImageDraw.Draw(glow).ellipse([bx - W * 0.7, by - W * 0.55, bx + W * 0.7, by + W * 0.15], fill=(255, 140, 40, 120))
+        lay.alpha_composite(glow.filter(ImageFilter.GaussianBlur(W * 0.18)))
+        def tongue(cx, h, wd, col):
+            pts = []
+            for k in range(25):
+                u = k / 24; yy = by - h * u
+                half = wd * (math.sin(math.pi * min(1, u * 1.15)) ** 0.8) * (1 - u) ** 0.35 * 0.5
+                sway = math.sin(t * 9 + cx * 0.05 + u * 4) * wd * 0.18 * u
+                pts.append((cx + sway - half, yy))
+            for k in range(24, -1, -1):
+                u = k / 24; yy = by - h * u
+                half = wd * (math.sin(math.pi * min(1, u * 1.15)) ** 0.8) * (1 - u) ** 0.35 * 0.5
+                sway = math.sin(t * 9 + cx * 0.05 + u * 4) * wd * 0.18 * u
+                pts.append((cx + sway + half, yy))
+            d.polygon(pts, fill=col)
+        for i, (dx, hk) in enumerate([(-0.32, 0.65), (0.30, 0.7), (-0.12, 0.95), (0.12, 0.9), (0.0, 1.15)]):
+            fl = 0.8 + 0.2 * math.sin(t * (11 + i * 2.3) + i * 1.7) * math.sin(t * (5.3 + i) + i)
+            h = W * 0.9 * hk * fl; cx = bx + dx * W
+            tongue(cx, h, W * 0.42, (232, 74, 20, 230))
+            tongue(cx, h * 0.78, W * 0.30, (255, 150, 30, 240))
+            tongue(cx, h * 0.5, W * 0.17, (255, 226, 120, 250))
+        lay = lay.filter(ImageFilter.GaussianBlur(max(0.6, W * 0.012)))
+        canvas.alpha_composite(lay, dest=(int(ox - size[0] / 2), int(oy - by)))
+        return canvas
 
     @functools.lru_cache(maxsize=1)
     def _vignette(self):
