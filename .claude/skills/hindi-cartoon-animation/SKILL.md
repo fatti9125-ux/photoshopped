@@ -65,6 +65,10 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 | Staging | Characters lined up side by side facing camera in 3/4 (3–5 in a row is common), or two characters facing each other at a table / on the floor. |
 | Coverage pattern | Wide establishing (whole group) → two-shot or three-shot → single on speaker → reaction single on listener → back to group. |
 | Phone calls | Split screen: two vertical panels separated by a black bar, each speaker in their own room, alternate speaker emphasis by cutting to a single (clip 13). |
+| **Camera follows the voice** | Whoever is talking must be on screen and framed (single, or two-shot with the listener) for the whole line. Never hold on a listener while someone else speaks, and never cut to an object insert that removes the speaker during dialogue: show the insert **picture-in-picture** (round inset in an upper corner, on the side with no faces) and keep the speaker in frame. Full-screen inserts are for narration only. |
+| **Faces stay in frame** | No head or face may be cut by the frame edge, at any point in a camera move. A character is either fully in (head plus a margin) or fully out. Bodies, hands and feet may be cropped. Check the start, middle and end of every push-in or pan. |
+| **Keep changing the picture** | Don't hold one set for a whole scene. Every scene gets 2–4 locations (establishing exterior, interior, a cutaway that illustrates the narration), and long lines are split into different framings (medium → two-shot → close-up) every ~5 s. Median shot ≈ 4.5 s. |
+| **Flashbacks have their own world** | A flashback (e.g. the heroine's maika) uses a different village plate set and a warm, golden grade with a vignette, so the viewer knows at once it's another place and time. Show what the narration says about the home: a poor village hut has a mud chulha burning in the middle of the room (no heater, no gas), with the family seated around it in the fire's glow. |
 | Thoughts | White cloud bubble with 3–4 trailing circles pointing to the head; bubble contains a small portrait of the person being thought about. Bubble gently bobs; thinker holds a worried face (clips 08, 10, 11, 14, 15). |
 
 ---
@@ -165,7 +169,7 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 
 1. **Pick/lock the BG plate** for the location. Decide framings (wide / two-shot / single) as crops of that plate.
 2. **Pull model sheets** for every character in the scene; write down costume colours, braid side, accessories.
-3. **Block dialogue**: who speaks per line; assign one shot per line or a slow push-in across 2–3 lines.
+3. **Block dialogue**: who speaks per line, and **when**. Time the speaker turns from the actual voiceover. If each character has its own TTS voice, split the audio at pauses and assign the chunks by voice (a per-speaker MFCC model plus dynamic programming in script order, as in `samples/khichdi-full/align_full.py`). Word counts alone drift by seconds, which puts the lip-sync on the wrong person. Then give every line a shot on its speaker, or a slow push-in across 2–3 lines.
 4. Per shot, animate in this order: camera move → body/idle sway → gestures → lip-sync (sprite swaps, 4–6 f per mouth) → listener eye-lines → blink timers (≈ 57 f, offset per character) → FX overlays (steam, flames, bubbles).
 5. Insert reaction singles (0.7–2.5 s) after key lines.
 6. Use dip-to-black or an insert (clock, thought bubble) for time/scene transitions.
@@ -186,6 +190,9 @@ Keep the CHARACTER LOCK text **identical** (copy-paste) for every shot of that c
 
 - [ ] BG plate identical to the location's plate; props unmoved; lighting unchanged.
 - [ ] Every character matches its model sheet: costume colour, braid side, bindi, bangles, glasses, towel.
+- [ ] The speaker of every line is on screen (single or two-shot) for the whole line; their lip-sync starts with the voice, not seconds before or after.
+- [ ] No face cut by the frame edge at the start, middle or end of the camera move; picture-in-picture inserts don't cover a face.
+- [ ] The scene changes location/framing at least every ~10 s; narration is illustrated with cutaways, not one static plate.
 - [ ] Only the active speaker's mouth moves; mouth shapes held 4–6 frames; returns to closed at phrase breaks.
 - [ ] Every visible character blinks roughly every 2 s (8-frame blink), timers not synchronised.
 - [ ] Listeners look at the speaker; eye/head turns take 4–8 frames.

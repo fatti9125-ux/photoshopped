@@ -1,0 +1,626 @@
+[
+ {
+  "scene": 1,
+  "who": "Narrator",
+  "text": "December ki kadak thand thi. Poora mohalla razai mein duba hua tha. Aur is ghar mein... is ghar mein ek khushboo uth rahi thi. Aisi khushboo uth rahi thi, jiski khushboo soonghte hi thand bhaag jaaye.",
+  "t0": 0.0,
+  "t1": 13.11,
+  "conf": 1.0
+ },
+ {
+  "scene": 1,
+  "who": "Shanti",
+  "text": "Neelam! Ye khushboo... ye kis cheez ki hai? Adrak... gud... aur kuch garam-garam?",
+  "t0": 13.35,
+  "t1": 19.55,
+  "conf": 1.0
+ },
+ {
+  "scene": 1,
+  "who": "Neelam",
+  "text": "Shanti, ye khushboo to Kamla Devi ke ghar se aa rahi hai. Par Kamla Devi ke ghar mein to aaj tak sirf daant aur taane sunai dete the.",
+  "t0": 19.86,
+  "t1": 30.23,
+  "conf": 1.0
+ },
+ {
+  "scene": 1,
+  "who": "Narrator",
+  "text": "Andar rasoi mein khadi thi Meera. Gareeb bahu Meera. Uske haathon mein ek purani kadhai thi, aur kadhai mein... bajre ki khichdi. Lekin ye koi aam khichdi nahi thi. Ye wohi khichdi thi, jisne is ghar ki kismat badal di thi. Par aakhir is khichdi mein aisa kya tha? Aur Meera ko ye khichdi banane se kisne roka tha? Kahani ke end tak bane rahiye.",
+  "t0": 30.52,
+  "t1": 55.51,
+  "conf": 0.94
+ },
+ {
+  "scene": 2,
+  "who": "Narrator",
+  "text": "Meera gaon ki ladki thi. Uske ghar mein na heater tha, na gas ka chulha. Tha to sirf ek mitti ka chulha, aur uski maa ke haath ka ek secret garam masala.",
+  "t0": 56.53,
+  "t1": 67.95,
+  "conf": 0.83
+ },
+ {
+  "scene": 2,
+  "who": "Maa",
+  "text": "Meera, sun. Thand mein khana sirf pet nahi bharta, badan ko garam bhi karta hai. Adrak ko ghee mein itna bhuno ki woh laal ho jaaye. Phir usme gud, kali mirch, aur ye... ye meri khaas cheez — bhuni hui ajwain aur haldi. Bas. Ye masala jis khane mein pad gaya, us khane se badan garam ho jaata hai, aur thand kabhi nahi tikti.",
+  "t0": 68.51,
+  "t1": 97.37,
+  "conf": 1.0
+ },
+ {
+  "scene": 2,
+  "who": "Meera",
+  "text": "Maa, itna chhota sa masala? Isse kya hoga?",
+  "t0": 97.91,
+  "t1": 101.61,
+  "conf": 1.0
+ },
+ {
+  "scene": 2,
+  "who": "Maa",
+  "text": "Beta, chhoti cheez hi badi thand ko haraati hai. Yaad rakhna, kabhi apna secret kisi ko mat batana. Secret bataya, to khichdi ki khushboo chali jaayegi.",
+  "t0": 102.18,
+  "t1": 115.44,
+  "conf": 1.0
+ },
+ {
+  "scene": 2,
+  "who": "Narrator",
+  "text": "Meera ne woh masala ek chhoti si dibbi mein chhupa ke rakha tha. Apne mayke se sasural aate waqt, usne apne saath kapde nahi liye, sirf wohi ek dibbi li thi.",
+  "t0": 116.05,
+  "t1": 127.57,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Narrator",
+  "text": "Sasural mein Meera ka swagat thand se bhi zyada thanda tha. Saas Kamla Devi ko sheher ki ameer bahu Riya pasand thi. Riya ke kamre mein naya heater laga tha. Aur Meera ke kamre mein... ek purani razai.",
+  "t0": 128.84,
+  "t1": 143.33,
+  "conf": 0.86
+ },
+ {
+  "scene": 3,
+  "who": "Kamla Devi",
+  "text": "Dekho Riya bahu, tum to sheher se ho. Tumhare ghar mein to heater, geyser, sab kuch hoga. Ye gaon wali... isko to angithi jalana bhi nahi aata hoga.",
+  "t0": 143.68,
+  "t1": 154.54,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Riya",
+  "text": "Mummy ji, aap bhi na! Main to khana bhi online mangwa leti hoon. Rasoi mein khade hoke dhuaan khaane ka zamana gaya.",
+  "t0": 154.84,
+  "t1": 163.38,
+  "conf": 0.8
+ },
+ {
+  "scene": 3,
+  "who": "Kamla Devi",
+  "text": "Haan, pehli rasoi Meera ki hogi. Dekhte hain, gaon wali kya banati hai.",
+  "t0": 163.63,
+  "t1": 169.03,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Narrator",
+  "text": "Pehli rasoi mein Meera ne bajre ki khichdi banayi. Wahi secret masale wali.",
+  "t0": 169.29,
+  "t1": 174.75,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Vikram",
+  "text": "Hmm… ye khichdi… bahut garam hai.",
+  "t0": 175.11,
+  "t1": 178.24,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Rohan",
+  "text": "Bhaiya, kaisi lagi?",
+  "t0": 178.54,
+  "t1": 179.13,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Vikram",
+  "text": "Bahut garam hai. Matlab… badan ke andar se garam lag raha hai.",
+  "t0": 179.45,
+  "t1": 184.82,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Kamla Devi",
+  "text": "Garam-garam to angithi bhi hoti hai! Khichdi mein kya khaas hai? Riya bahu, tum kal paneer banao. Asli khana wohi hota hai, jo mehenga ho.",
+  "t0": 185.09,
+  "t1": 195.48,
+  "conf": 1.0
+ },
+ {
+  "scene": 3,
+  "who": "Riya",
+  "text": "Ji Mummy ji. Main kal butter paneer banungi. Meera, tum dekh lena, khana kaise banta hai.",
+  "t0": 195.72,
+  "t1": 202.64,
+  "conf": 0.6
+ },
+ {
+  "scene": 3,
+  "who": "Narrator",
+  "text": "Meera ne kuch nahi kaha. Usne apni dibbi wapas chhupa li. Lekin sasur Hariprasad ne chupchaap apni thali poori kha li thi. Aur unki aankhon mein thand ke mausam mein pehli baar... garmi thi.",
+  "t0": 202.98,
+  "t1": 215.83,
+  "conf": 0.89
+ },
+ {
+  "scene": 4,
+  "who": "Narrator",
+  "text": "Thand badhti gayi. Bijli ka bill badhta gaya. Aur Kamla Devi ne ek faisla liya.",
+  "t0": 216.91,
+  "t1": 223.04,
+  "conf": 0.8
+ },
+ {
+  "scene": 4,
+  "who": "Kamla Devi",
+  "text": "Suno sab! Is mahine se ration ka bantwara hoga. Riya bahu ko ghee, paneer aur dry fruits milenge. Simran ko daal aur chawal milenge. Aur Meera ko bajra aur namak milega. Gareeb ghar ki ladki ko bajra hi kaafi hai.",
+  "t0": 223.66,
+  "t1": 239.83,
+  "conf": 0.83
+ },
+ {
+  "scene": 4,
+  "who": "Simran",
+  "text": "Mummy ji, Meera ko bhi to…",
+  "t0": 240.53,
+  "t1": 243.06,
+  "conf": 1.0
+ },
+ {
+  "scene": 4,
+  "who": "Kamla Devi",
+  "text": "Chup! Tum beech mein mat bolo. Aur haan, raat ko rasoi pe taala lagega. Koi chori-chhupe khana nahi banayega.",
+  "t0": 243.66,
+  "t1": 251.25,
+  "conf": 0.86
+ },
+ {
+  "scene": 4,
+  "who": "Shanti",
+  "text": "Suna Neelam? Kamla ne rasoi pe taala laga diya! Gareeb bahu ko bajra de diya, ameer bahu ko paneer!",
+  "t0": 251.96,
+  "t1": 259.54,
+  "conf": 1.0
+ },
+ {
+  "scene": 4,
+  "who": "Neelam",
+  "text": "Haan, aur Riya ke kamre ka heater to saari raat chalta hai. Bijli ka bill aayega to Kamla ko pata chalega.",
+  "t0": 260.26,
+  "t1": 268.71,
+  "conf": 1.0
+ },
+ {
+  "scene": 4,
+  "who": "Narrator",
+  "text": "Us raat Meera chupchaap apne kamre mein baithi thi. Bahar thand mein sasur Hariprasad khaans rahe the.",
+  "t0": 269.26,
+  "t1": 276.21,
+  "conf": 1.0
+ },
+ {
+  "scene": 4,
+  "who": "Hariprasad",
+  "text": "...thand... badan mein dard hai...",
+  "t0": 276.82,
+  "t1": 279.52,
+  "conf": 1.0
+ },
+ {
+  "scene": 4,
+  "who": "Meera",
+  "text": "Babuji ko thand lag gayi hai. Unko garam khichdi chahiye. Par rasoi pe taala hai... Maa, tumne kaha tha secret kisi ko mat batana. Par Babuji... Babuji to apne hain na?",
+  "t0": 280.12,
+  "t1": 292.11,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Narrator",
+  "text": "Aadhi raat. Poora ghar so raha tha. Meera ne apni chhoti dibbi nikali. Usne angithi nahi jalayi — usne aangan ke kone mein chhup ke ek chhoti sigdi jalayi.",
+  "t0": 293.01,
+  "t1": 304.34,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Meera",
+  "text": "Bas Babuji, bas thodi der aur. Adrak laal ho gaya hai, gud ghul gaya hai, aur ab main ajwain daal rahi hoon. Bas, khichdi taiyaar hai.",
+  "t0": 304.66,
+  "t1": 314.59,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Riya",
+  "text": "Ye khushboo... ye phir wahi khushboo hai! Mummy ji! Mummy ji, uthiye!",
+  "t0": 314.9,
+  "t1": 320.48,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Kamla Devi",
+  "text": "Kya hai Riya? Aadhi raat ko kyun chilla rahi ho?",
+  "t0": 320.74,
+  "t1": 323.91,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Riya",
+  "text": "Mummy ji, Meera raat ko chhup ke kuch bana rahi hai! Rasoi pe taala lagaya tha na aapne? Phir ye khushboo kahan se?",
+  "t0": 324.16,
+  "t1": 333.0,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Kamla Devi",
+  "text": "Meera! Ye kya hai? Tumne meri baat nahi maani? Taala tod ke rasoi mein ghusi?",
+  "t0": 333.31,
+  "t1": 338.06,
+  "conf": 0.75
+ },
+ {
+  "scene": 5,
+  "who": "Meera",
+  "text": "Mummy ji, maine taala nahi toda. Maine aangan ke kone mein sigdi jalayi thi. Babuji khaans rahe the. Unko thand lag gayi thi. Maine sirf unke liye khichdi banayi thi.",
+  "t0": 338.35,
+  "t1": 349.78,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Hariprasad",
+  "text": "Kamla... ladki ne mere liye banayi thi... khichdi kha ke... khaansi ruk gayi... badan garam ho gaya...",
+  "t0": 350.05,
+  "t1": 357.33,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Kamla Devi",
+  "text": "Garam-garam ka natak band karo! Kal se tum rasoi mein kadam nahi rakhogi. Khana Riya banayegi!",
+  "t0": 357.57,
+  "t1": 363.85,
+  "conf": 1.0
+ },
+ {
+  "scene": 5,
+  "who": "Narrator",
+  "text": "Meera ki aankhon mein aansu the. Lekin usne apni dibbi aur mazbooti se pakad li. Secret abhi bhi uske paas tha.",
+  "t0": 364.12,
+  "t1": 371.75,
+  "conf": 1.0
+ },
+ {
+  "scene": 6,
+  "who": "Narrator",
+  "text": "Agle hafte ghar pe ek saath teen museebatein aayi. Pehli — Rohan ki mazdoori band ho gayi, woh thele pe kaam karta tha aur sardi mein kaam nahi mila. Dusri — bijli ka bill aaya, Riya ke heater ki wajah se bill 800 rupaye ka tha. Teesri — Hariprasad ki tabiyat aur bigad gayi, doctor ne kaha, Babuji ko garam, halka khana chahiye aur unhe thand se bachana hai.",
+  "t0": 372.77,
+  "t1": 397.99,
+  "conf": 0.86
+ },
+ {
+  "scene": 6,
+  "who": "Vikram",
+  "text": "Mummy, bill 800 ka aaya hai! Heater band karna padega.",
+  "t0": 398.3,
+  "t1": 402.83,
+  "conf": 1.0
+ },
+ {
+  "scene": 6,
+  "who": "Riya",
+  "text": "Heater band? Main thand mein kaise rahungi? Mummy ji, aapne to kaha tha mera kamra sabse garam rahega!",
+  "t0": 403.15,
+  "t1": 410.67,
+  "conf": 0.83
+ },
+ {
+  "scene": 6,
+  "who": "Kamla Devi",
+  "text": "Ab kya karen? Paise kahan se aayenge?",
+  "t0": 411.17,
+  "t1": 413.85,
+  "conf": 1.0
+ },
+ {
+  "scene": 6,
+  "who": "Rohan",
+  "text": "Mummy, meri mazdoori is hafte nahi mili. Seth ne kaha thand mein kaam kam hai.",
+  "t0": 414.19,
+  "t1": 419.7,
+  "conf": 1.0
+ },
+ {
+  "scene": 6,
+  "who": "Simran",
+  "text": "Mummy ji, Meera ki khichdi... Babuji ko usse hi aaram mila tha. Shayad...",
+  "t0": 419.98,
+  "t1": 424.67,
+  "conf": 1.0
+ },
+ {
+  "scene": 6,
+  "who": "Kamla Devi",
+  "text": "Chup Simran! Tum bhi usi ki taraf ho gayi? Riya bahu, tum kuch banao. Tum to sheher ki ho, tumhe to sab aata hai.",
+  "t0": 425.02,
+  "t1": 434.71,
+  "conf": 0.88
+ },
+ {
+  "scene": 6,
+  "who": "Riya",
+  "text": "Mummy ji, maine online khana mangwa liya. Butter paneer, chhe sau rupaye ka. Bas 40 minute mein aayega.",
+  "t0": 434.96,
+  "t1": 442.49,
+  "conf": 1.0
+ },
+ {
+  "scene": 6,
+  "who": "Narrator",
+  "text": "40 minute beet gaye. Ek ghanta beet gaya. Delivery wale ne phone karke bataya — thand aur kohre ki wajah se delivery late hai. Aur ghar mein Babuji bhooke, thand se kaanp rahe the. Riya ka mehenga khana kahin nahi tha. Aur Meera... Meera ko rasoi mein jaane se mana kar diya gaya tha.",
+  "t0": 442.76,
+  "t1": 462.42,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Narrator",
+  "text": "Us raat Riya ne Meera ki dibbi chura li. Usne socha, secret masala mil jaaye to khichdi wohi banayegi, aur saari tareef wohi legi.",
+  "t0": 463.38,
+  "t1": 473.2,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Riya",
+  "text": "Bas ye dibbi mil gayi. Isme kya hai? Adrak? Gud? Main bhi bana ke dikhati hoon. Mummy ji khush ho jayengi.",
+  "t0": 473.77,
+  "t1": 481.88,
+  "conf": 0.67
+ },
+ {
+  "scene": 7,
+  "who": "Narrator",
+  "text": "Riya ne khichdi banayi. Par usne adrak ko ghee mein bhoona nahi — usne seedha daal diya. Gud ki jagah cheeni daal di. Aur ajwain ki jagah... jeera daal diya. Khichdi kadwi ho gayi. Poora ghar khushboo ki jagah... jalne ki badboo se bhar gaya.",
+  "t0": 482.44,
+  "t1": 499.7,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Vikram",
+  "text": "Riya, ye kya banaya hai? Ye to kadwa hai!",
+  "t0": 500.32,
+  "t1": 503.71,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Kamla Devi",
+  "text": "Riya bahu, ye... ye khichdi nahi, ye to...",
+  "t0": 504.3,
+  "t1": 508.22,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Shanti",
+  "text": "Neelam, dekho! Riya bahu ki rasoi se dhuaan nikal raha hai! Aur khushboo... khushboo to Meera ki khichdi jaisi nahi hai!",
+  "t0": 508.79,
+  "t1": 517.06,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Neelam",
+  "text": "Haan Shanti, secret sirf dibbi mein nahi hota. Secret haathon mein hota hai.",
+  "t0": 517.61,
+  "t1": 523.59,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Narrator",
+  "text": "Tabhi Simran ne sab ke saamne woh baat keh di, jo sab jaante the, par bol koi nahi raha tha.",
+  "t0": 524.12,
+  "t1": 530.6,
+  "conf": 1.0
+ },
+ {
+  "scene": 7,
+  "who": "Simran",
+  "text": "Mummy ji, Meera ki khichdi mein secret masala nahi, secret mehnat hai. Woh aadhi raat ko Babuji ke liye sigdi jalati hai. Aapne usko bajra diya, usne usi bajre ko sabse mehenga khana bana diya. Aur Riya didi ko aapne paneer diya, par unhone paneer se kuch nahi banaya, woh to online khana mangwati hain.",
+  "t0": 531.2,
+  "t1": 552.64,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Narrator",
+  "text": "Agle din gaon mein thand ka mela laga. Mohalle ki auratein apne-apne khane leke aayi thi. Kamla Devi ne Riya ko kaha — tum butter paneer leke jao, sab dekhenge hamari ameer bahu ka khana.",
+  "t0": 553.59,
+  "t1": 566.39,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Kamla Devi",
+  "text": "Riya bahu, mela mein sabse achha khana hamara hona chahiye.",
+  "t0": 566.7,
+  "t1": 571.61,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Riya",
+  "text": "Ji Mummy ji.",
+  "t0": 571.89,
+  "t1": 572.95,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Narrator",
+  "text": "Lekin mele mein Riya ka paneer thanda ho gaya. Kisi ne uski taraf dekha bhi nahi. Tabhi ek taraf se khushboo uthi. Meera chhup ke khichdi se bhara ek chhota sa bartan leke aayi thi — sirf Babuji ke liye.",
+  "t0": 573.22,
+  "t1": 586.95,
+  "conf": 0.89
+ },
+ {
+  "scene": 8,
+  "who": "Shanti",
+  "text": "Arey! Ye khushboo! Ye to wahi khichdi hai! Meera beta, ek katori milegi?",
+  "t0": 587.22,
+  "t1": 593.2,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Neelam",
+  "text": "Mujhe bhi! Mere ghutnon ka dard thand mein badh jaata hai, par ye garam khichdi kha ke badan garam ho gaya hai, ab dard kam lag raha hai!",
+  "t0": 593.46,
+  "t1": 603.51,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Narrator",
+  "text": "Ek katori... phir dusri... phir teesri. Mele mein khade log khichdi maangne lage. Kisi ne 20 rupaye diye. Kisi ne 50. Shaam tak Meera ke paas 500 rupaye the. Aur logon ne ek sawaal poochha — kal phir banaogi?",
+  "t0": 603.78,
+  "t1": 618.15,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Meera",
+  "text": "Kal... kal bhi?",
+  "t0": 618.41,
+  "t1": 619.87,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Shanti",
+  "text": "Beta, kal subah mere ghar pe das katoriyaan chahiye. Mere damad aa rahe hain. Thand mein unko yehi khichdi khilani hai.",
+  "t0": 620.11,
+  "t1": 628.61,
+  "conf": 1.0
+ },
+ {
+  "scene": 8,
+  "who": "Narrator",
+  "text": "Kamla Devi wahan khadi sab dekh rahi thi. Uske haath mein Riya ka thanda paneer tha. Aur uski aankhon ke saamne... Meera ki khaali kadhai thi.",
+  "t0": 628.86,
+  "t1": 638.51,
+  "conf": 1.0
+ },
+ {
+  "scene": 9,
+  "who": "Narrator",
+  "text": "Us raat Kamla Devi Meera ke kamre mein gayi. Uske haath mein wohi chhoti dibbi thi — jo Riya ne churai thi, aur Kamla ne wapas li thi.",
+  "t0": 639.54,
+  "t1": 649.41,
+  "conf": 1.0
+ },
+ {
+  "scene": 9,
+  "who": "Kamla Devi",
+  "text": "Meera... ye lo. Tumhari dibbi. Maine tumhe bajra diya tha, tumne usse sone jaisa bana diya. Maine tumhari rasoi pe taala lagaya tha, tumne raat ko sigdi jalake Babuji ki khaansi roki. Main saas hoon... par aaj main tumse ek baat seekhi hoon.",
+  "t0": 650.06,
+  "t1": 669.04,
+  "conf": 0.75
+ },
+ {
+  "scene": 9,
+  "who": "Meera",
+  "text": "Mummy ji...",
+  "t0": 669.59,
+  "t1": 670.29,
+  "conf": 0.0
+ },
+ {
+  "scene": 9,
+  "who": "Kamla Devi",
+  "text": "Aaj se rasoi pe koi taala nahi. Aur aaj se heater sirf Riya ke kamre mein nahi, poore ghar mein sab ke liye chalega. Jo paise khichdi se aaye hain, unse pehle Babuji ki dawai lenge. Phir... phir hum ek thela lagayenge.",
+  "t0": 670.78,
+  "t1": 686.51,
+  "conf": 1.0
+ },
+ {
+  "scene": 9,
+  "who": "Rohan",
+  "text": "Mummy, thela?",
+  "t0": 687.12,
+  "t1": 688.03,
+  "conf": 1.0
+ },
+ {
+  "scene": 9,
+  "who": "Kamla Devi",
+  "text": "Haan, thele ka naam Meera Ki Garam Khichdi hoga, 20 rupaye ki katori. Subah 7 baje se, thand ke mausam mein. Riya bahu, tum hisaab rakhogi. Simran, tum bartan dhogi. Aur Meera, Meera khichdi banayegi.",
+  "t0": 688.21,
+  "t1": 704.86,
+  "conf": 0.91
+ },
+ {
+  "scene": 9,
+  "who": "Riya",
+  "text": "Mummy ji... mujhe maaf kar dijiye. Main secret chura ke bhi khichdi nahi bana payi. Kyunki secret dibbi mein nahi tha. Secret Meera ke haathon mein tha.",
+  "t0": 705.42,
+  "t1": 716.18,
+  "conf": 1.0
+ },
+ {
+  "scene": 9,
+  "who": "Hariprasad",
+  "text": "Kamla, dekha? Thand ne humein gareeb nahi banaya. Thand ne humein ek dusre ke kareeb la diya.",
+  "t0": 716.72,
+  "t1": 723.53,
+  "conf": 0.83
+ },
+ {
+  "scene": 9,
+  "who": "Narrator",
+  "text": "Agli subah thele pe pehli katori biki — 20 rupaye. Dusri... teesri... Shaam tak 30 katoriyan. Bijli ka bill bhar gaya, aur kuch paise Babuji ki dawai ke liye bhi bach gaye. Rohan ko kaam mil gaya — thele pe khichdi baantne ka. Aur Riya ne pehli baar apne haathon se Meera ki madad ki.",
+  "t0": 724.1,
+  "t1": 744.25,
+  "conf": 1.0
+ },
+ {
+  "scene": 10,
+  "who": "Narrator",
+  "text": "Doston, is kahani se humein ye seekhne ko milta hai — gareeb hona koi kami nahi hai. Kami to ye hai, jab hum gareeb ko sirf uski gareebi se pehchante hain, uske haathon ki mehnat se nahi. Thand har ghar mein aati hai. Kisi ghar mein heater hota hai, kisi ghar mein sigdi. Lekin jo ghar apne logon ke pyaar se garam hota hai, us ghar mein thand kabhi nahi tikti.",
+  "t0": 745.25,
+  "t1": 768.53,
+  "conf": 1.0
+ },
+ {
+  "scene": 10,
+  "who": "Narrator",
+  "text": "Aapko kya lagta hai — kya Meera ko apna secret masala sab ko bata dena chahiye tha? Ya secret apne paas hi rakhna chahiye tha? Comment mein zaroor batayiye. Aur agar aapke ghar mein bhi thand mein koi secret khana banta hai, to uska naam bhi likhiye. Milte hain agle video mein, ek nayi kahani ke saath.",
+  "t0": 768.87,
+  "t1": 787.96,
+  "conf": 1.0
+ }
+]

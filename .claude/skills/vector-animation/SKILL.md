@@ -1,6 +1,6 @@
 ---
 name: vector-animation
-description: Combined guide to the four Adobe Animate JSFL script packs in jsfl/ (AnJsflScript, Simtey-Animate, flash-jsfl-tools, Lhugueny-Lip-Sync-Helper) for 2D vector/cutout animation of Hindi storytelling cartoons. Use when installing or running JSFL commands in Adobe Animate, choosing which script does a job (talking/lip-sync, head shake/nod, walk, phone call, camera shake/focus/transition, easing, loops, shadows, batch library/layer cleanup, export to PNG/SWF/GIF/After Effects), translating AnJsflScript's Chinese script names, or writing new JSFL in the same style.
+description: Combined guide to the four Adobe Animate JSFL script packs in jsfl/ (AnJsflScript, Simtey-Animate, flash-jsfl-tools, Lhugueny-Lip-Sync-Helper) for 2D vector/cutout animation of Hindi storytelling cartoons. Use when installing or running JSFL commands in Adobe Animate, choosing which script does a job (talking/lip-sync, head shake/nod, walk, phone call, camera shake/focus/transition, easing, loops, shadows, batch library/layer cleanup, export to PNG/SWF/GIF/After Effects), translating AnJsflScript's Chinese script names, or writing new JSFL in the same style. Also covers rendering Animate .fla character rigs headlessly (no Animate) into full story videos synced to a voiceover: speaker alignment by voice, camera that follows the speaker, face-safe framing, picture-in-picture inserts.
 ---
 
 # Vector Animation: JSFL toolkit for Adobe Animate
@@ -229,3 +229,40 @@ txt.split("\n").forEach(function(line){
 Then run **Lhugueny-Lip-Sync-Helper** to add the in-betweens.
 
 Key API references: `fl.getDocumentDOM()`, `timeline.convertToKeyframes`, `frame.elements[0].firstFrame`, `frame.setSoundEnvelopeLimits`, `frame.soundSync = "stream"`, `doc.xmlPanel(uri)` for dialogs. AnJsflScript's `types/` folder has TypeScript definitions for the whole JSFL API, which help with editor autocomplete.
+
+
+---
+
+## 6. Rendering Animate rigs without Animate (full story videos)
+
+The repo can render `.fla` character rigs in this Linux box, frame by frame, synced to a recorded voiceover. Tools: `samples/fla-rigs/` (rig driver on xfl2svg, with tweens, lip-sync overrides, blinks and bitmaps) and `samples/khichdi-full/` (a complete 13-minute story). The rules below come from user review of earlier cuts. Treat them as requirements.
+
+### 6.1 Who speaks when: align by voice, not by word count
+- Splitting a scene's time by word count drifts by 4–5 s. The wrong character then lip-syncs and the camera sits on the listener ("bol koi raha, focus kisi aur pe").
+- `align_full.py`: split the voiceover at pauses (≥ 0.15 s), compute MFCC + delta frames, and fit one GMM per speaker. Assign the chunks to the script's turns with dynamic programming: turns in order, boundaries only in pauses, cost = −log-likelihood under the turn speaker's model plus a weak duration prior. Iterate until stable, which takes about 3 rounds. It reports per-turn confidence; with distinct TTS voices nearly every turn scores 1.00.
+- Feed the turns to the lip-sync (`TURNS[role] = [[t0, t1], …]`) and to the talking pose. Only the speaker uses the talk pose, from 0.15 s before the line to 0.25 s after it.
+
+### 6.2 Camera follows the speaker
+- Build the shot list **from the turns**, not by hand-timed cuts. Each turn owns `[t0 − 0.12 s, next t0 − 0.12 s)`.
+- A dialogue turn gets framings of its speaker, cycled every ~5 s on long lines: `ms` → `two` (speaker + listener) → `mcu` → `cu`.
+- A narration turn gets *beats*: weighted cutaways to sets that illustrate the sentence (exterior, interior, the object, another character).
+- Inserts during dialogue are picture-in-picture (round inset in an upper corner). The side is chosen automatically, away from any face, over the whole camera move.
+
+### 6.3 No cut faces: the camera solver
+- Measure a **head box** per pose from the rig render: the top 17 % of a standing figure, keeping only the column run under the topmost pixel. Set it by hand when a prop rises above the head (e.g. a tall chair back: `HEAD_PX`).
+- Framing by head heights: `cu` view = 3.0 heads (head centre at 40 % from the top), `mcu` 4.3 (33 %), `ms` 6.4 (27 %). Single shots get look room on the side the character faces.
+- For any head that is partly inside, shift sideways to include or exclude it, whichever is the smaller move that keeps the focus heads in; otherwise widen 8 %.
+- Accept a push-in or pan only if all 13 samples along the move are clean. Edges interpolate linearly, so a head inside both end frames stays inside throughout.
+- Run `render_full.py --check` before rendering. It must report `0 with a cut head; 0 where the speaker is not in frame`.
+
+### 6.4 Variety and sets
+- Define sets as background plus blocking (position, floor line, height, facing, tint) and reuse them across scenes. Mirror rigs to make characters face each other; `native` records which way each rig faces.
+- Typical scale on 3840×2160 plates: standing adults ~1350–1400 px tall with feet at y ≈ 2040–2060, seated characters ~880–900 px.
+- A summer painting becomes winter with a grade: saturation × 0.72, cool tint, haze toward the top, plus a fog layer. A flashback gets a warm grade and a vignette. A night scene gets an actor tint of (0.55, 0.6, 0.85); characters lit by a fire get a warm tint plus a flickering radial glow.
+- Props come from the rigs' own bitmaps where possible: Animate `bin/*.dat` decodes to PNG. The mud chulha and firewood in the Meera rig are reused as a free-standing burning chulha (glowing mouth, logs, two flame layers, kadhai on top, steam).
+
+### 6.5 Pipeline and costs
+1. `fla_extract.py` the rigs, then `align_full.py script.md vo16k.wav` → `turns_full.json`.
+2. `render_full.py --plan` (shot list) and `--check` (framing audit).
+3. `--at=t1,t2,…` renders test stills; one per set/framing is a good review pass.
+4. Full render: rig states (pose, frame, mouth, eyes) render in 4 parallel headless-Chromium workers and are cached. A 13-minute story needs ~15k states. Frames are then composited in 4 parallel chunks and concatenated with the voiceover.
