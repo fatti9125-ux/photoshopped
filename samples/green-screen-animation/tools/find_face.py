@@ -10,11 +10,11 @@ HEAD_FRAC = {'stand_neutral': 0.22, 'stand_talk': 0.22, 'sit_floor': 0.36, 'sit_
 
 def load(p): return np.array(Image.open(p).convert('RGBA')).astype(np.float32)
 
-def find_eyes(im, frac):
+def find_eyes(im, frac, wmin=200, wspread=40):
     H, W = im.shape[:2]; h = int(H * frac)
     rgb = im[:h, ..., :3]; a = im[:h, ..., 3] > 200
     mx, mn = rgb.max(-1), rgb.min(-1)
-    white = a & (mn > 200) & (mx - mn < 40)
+    white = a & (mn > wmin) & (mx - mn < wspread)
     # sclera blobs: fill holes so the iris is included
     lab, n = ndimage.label(ndimage.binary_closing(np.pad(white, 8), iterations=7)[8:-8, 8:-8])   # bridge across the iris
     cands = []
@@ -137,7 +137,11 @@ def main(d):
     rig = {'lip_colour': lipc.tolist()}
     for p in POSES:
         im = load(f'{d}/{p}.png')
-        eyes, skin = find_eyes(im, HEAD_FRAC[p]); mouth = find_mouth(im, eyes, lipc, skin, OVR.get('match_pose_lips', False))
+        for wmin, wspread in ((200, 40), (185, 50), (170, 60)):   # small/soft sheets: relax the sclera test only on failure
+            try: eyes, skin = find_eyes(im, HEAD_FRAC[p], wmin, wspread); break
+            except RuntimeError:
+                if wmin == 170: raise
+        mouth = find_mouth(im, eyes, lipc, skin, OVR.get('match_pose_lips', False))
         rig[p] = dict(eyeL=eyes[0], eyeR=eyes[1], mouth=mouth, skin=skin.tolist(), size=[im.shape[1], im.shape[0]])
     json.dump(rig, open(f'{d}/rig.json', 'w'), indent=1, default=int)
     print(d.split('/')[-1], 'ok')
