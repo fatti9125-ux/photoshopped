@@ -30,7 +30,8 @@ import props
 
 SCR = os.environ.get('SCR', '/tmp/claude-0/-home-user-photoshopped/c475c03d-14fc-5c9f-b4f6-541b18e91797/scratchpad')
 PARTS = os.path.join(SAMPLES, 'sheet-trio', 'parts')
-TJ = json.load(open(os.path.join(HERE, 'turns.json')))
+VO = os.environ.get('VO')                         # path to the recorded voiceover (first 60 s) -> real-voice version
+TJ = json.load(open(os.path.join(HERE, 'turns_vo.json' if VO else 'turns.json')))
 FONT = os.path.join(HERE, 'fonts', 'noto-sans-devanagari-devanagari-700-normal.woff2')
 
 # ---------------- eases (AnJsflScript 05.补间具体 names) ----------------
@@ -113,8 +114,20 @@ SHOTS = [
 FADES = [(0.0, 0.6, 'in'), (E(4) + 0.1, E(4) + 0.4, 'out'), (E(4) + 0.4, E(4) + 0.8, 'in'), (E(8) - 0.05, E(8) + 0.25, 'out'), (E(8) + 0.25, E(8) + 0.6, 'in'),
          (TJ['total'] - 1.2, TJ['total'], 'out')]
 
+if VO:   # recorded voiceover: same staging, retimed to the real lines; ends on the Scene 2 flashback (Maa's village kitchen)
+    SHOTS = SHOTS[:6] + [
+        dict(KIT, t0=E(4) + 0.4, t1=40.0, cam0=(1920, 1080, 3840), cam1=(2200, 1080, 3200)),
+        dict(KIT, t0=40.0, t1=T(7), cam0=(2350, 1330, 1800), cam1=(2350, 1300, 1600)),
+        dict(KIT, t0=T(7), t1=E(8) + 0.05, cam0=(2350, 1060, 1550), cam1=(2375, 930, 1150), dark=(T(7) + 0.3, 0.42), shake=(E(7) - 0.75, E(7) - 0.1, 9)),
+        dict(bg='BG05_Maa_Village_Kitchen', t0=E(8) + 0.05, t1=TJ['total'], cam0=(1920, 1080, 3840), cam1=(2000, 1150, 3350), fx=['flame'],
+             flame=(3395, 1470, 150), grade='flashback'),
+    ]
+    SHOTS[0]['title'] = (0.4, T(1) - 0.2)
+    FADES = [(0.0, 0.5, 'in'), (E(4) + 0.1, E(4) + 0.4, 'out'), (E(4) + 0.4, E(4) + 0.8, 'in'), (E(8) - 0.3, E(8) + 0.05, 'out'), (E(8) + 0.05, E(8) + 0.5, 'in'),
+             (TJ['total'] - 1.0, TJ['total'], 'out')]
+
 cfg = types.ModuleType('trio_s1')
-cfg.AUDIO = os.path.join(SCR, 'story', 'voice_only.wav'); cfg.MIX = os.path.join(SCR, 'story', 'scene1_mix.wav')
+cfg.AUDIO = VO or os.path.join(SCR, 'story', 'voice_only.wav'); cfg.MIX = VO or os.path.join(SCR, 'story', 'scene1_mix.wav')
 cfg.T0, cfg.T1 = 0.0, TJ['total']; cfg.PARTS = PARTS; cfg.BGS = os.path.join(SCR, 'story', 'bgs')
 cfg.TURNS = {r: v for r, v in TJ['turns'].items() if r in ('Shanti', 'Neelam')}
 cfg.SHOTS = SHOTS; cfg.FADES = FADES

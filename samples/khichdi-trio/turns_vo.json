@@ -1,0 +1,17 @@
+{
+ "_doc": "Line timings measured (silence detection) on Bajra_Khichdi_Full_Voiceover_v2.mp3, first 60 s: Scene 1 + start of Scene 2.",
+ "total": 60.0,
+ "turns": {"Shanti": [[14.42, 23.83]], "Neelam": [[24.52, 27.55], [27.98, 33.88]]},
+ "lines": [
+  ["Narrator", 0.0, 4.62, "December ki kadak thand thi. Poora mohalla razai mein duba hua tha."],
+  ["Narrator", 5.14, 13.99, "Aur is ghar mein... ek khushboo uth rahi thi... thand bhaag jaaye."],
+  ["Shanti", 14.42, 23.83, "Neelam! Ye khushboo... ye kis cheez ki hai? Adrak... gud... aur kuch garam-garam?"],
+  ["Neelam", 24.52, 27.55, "Shanti, ye khushboo to Kamla Devi ke ghar se aa rahi hai."],
+  ["Neelam", 27.98, 33.88, "Par Kamla Devi ke ghar mein to aaj tak sirf daant aur taane sunai dete the."],
+  ["Narrator", 34.47, 39.45, "Andar rasoi mein khadi thi Meera. Gareeb bahu Meera."],
+  ["Narrator", 40.02, 46.33, "Uske haathon mein ek purani kadhai thi... Lekin ye koi aam khichdi nahi thi..."],
+  ["Narrator", 46.97, 52.92, "Par aakhir is khichdi mein aisa kya tha? Aur Meera ko ye khichdi banane se kisne roka tha?"],
+  ["Narrator", 53.55, 55.48, "Kahani ke end tak bane rahiye."],
+  ["Narrator", 56.53, 60.0, "Meera gaon ki ladki thi..."]
+ ]
+}
