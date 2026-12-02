@@ -162,8 +162,12 @@ class Rig:
         doc = open(os.path.join(xfl_dir, 'DOMDocument.xml'), encoding='utf-8').read()
         self.poses = [p for p in (unescape_entities(n) for n in re.findall(r'<DOMSymbolInstance [^>]*libraryItemName="([^"]*)"', doc)) if p in self.info]
         # mouth sets: 1 layer, 29 frames, 6 keys (keys = the mouth shapes)
-        self.mouths = {n: [i for i, d in v['layers'][0]] for n, v in self.info.items()
-                       if len(v['layers']) == 1 and v['frames'] == 29 and len(v['layers'][0]) == 6}
+        self.mouths = {}
+        for n, v in self.info.items():                 # mouth sets: a layer keyed exactly every ~5 frames (5 or 6 shapes)
+            if not (22 <= v['frames'] <= 30): continue
+            for L in v['layers']:
+                ks = [i for i, d in L]
+                if ks in ([0, 4, 9, 14, 19], [0, 4, 9, 14, 19, 24]): self.mouths[n] = ks; break
         # blink symbols: some layer has >= 6 consecutive 1-frame keys starting after frame 0
         self.blinks = {}
         for n, v in self.info.items():
