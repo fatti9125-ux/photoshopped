@@ -1,0 +1,105 @@
+<?xml version="1.0"?>
+<dialog title='修改线条' buttons='accept, cancel'>
+    <content>
+        <hbox>
+            <label control='size' value='输入线大小:'/>
+            <textbox id='size' value='1' width='80'/>
+        </hbox>
+        <hbox>
+            <label control='color' value='输入颜色值:' tooltip='如 #FFFFFF，black等'/>
+            <textbox id='color' value='#000000' width='80'/>
+            <button id='color_btn' label='选择颜色' width='80' oncommand="color_btn_click()"/>
+        </hbox>
+        <hbox>
+            <label control='alpha' value='输入透明度:' tooltip='(0-100)'/>
+            <textbox id='alpha_value' value='100' width='80'/>
+            <!--            切换100,255-->
+            <!--            <checkbox id='alpha_switch' label='0-100' checked="true"/>-->
+            <!--            <checkbox id='alpha_switch' label='0-255'/>-->
+            <menulist class="control" id="alpha_mode" editable="" width="" flex="1" tabindex="" oncreate=""
+                      onsetfocus="alpha_mode_change();">
+                <menupop class="control" id="menupop">
+                    <menuitem label="percent(%)" value="percent" selected=""/>
+                    <menuitem label="byte(0-255)" value="byte" selected=""/>
+                    <menuitem label="decimal(0-1)" value="decimal" selected=""/>
+                </menupop>
+            </menulist>
+        </hbox>
+
+        <!--        "hairline"|"solid"|"dashed"|"dotted"|"ragged"|"stipple"|"hatched"} strokeType-->
+        <hbox>
+            <label control='type' value='选择线类型:'/>
+            <menulist class="control" id="stroke_type" editable="" width="" flex="1" tabindex="" oncreate=""
+                      onsetfocus="">
+                <menupop class="control" id="menupop">
+                    <menuitem label="实线(推荐)" value="solid" selected=""/>
+                    <menuitem label="虚线" value="dashed" selected=""/>
+                    <menuitem label="点线" value="dotted" selected=""/>
+                    <menuitem label="斜线" value="ragged" selected=""/>
+                    <menuitem label="斑点" value="stipple" selected=""/>
+                    <menuitem label="刺绣" value="hatched" selected=""/>
+                    <menuitem label="细线" value="hairline" selected=""/>
+                </menupop>
+            </menulist>
+        </hbox>
+        <separator/>
+    </content>
+    <script>
+        function color_btn_click() {
+        /**
+        * @file: 运行选择颜色.jsfl
+        * @author: 穹的兔兔
+        * @email: 3101829204@qq.com
+        * @date: 2025/5/27 00:03
+        * @project: AnJsflScript
+        * @description:放到与11.一键描边.jsfl同级目录下，运行即可
+        */
+
+        (function() {
+        /**
+        * 获取当前 文件夹 路径
+        */
+        function getcwd() {
+        var scriptURI = fl.scriptURI;
+        // 斜杠符号的位置
+        var lastSlashIndex = scriptURI.lastIndexOf("/");
+        // 获取脚本文件所在的文件夹路径
+        var folderPath = scriptURI.substring(0, lastSlashIndex);
+        return folderPath;
+        }
+
+        function join() {
+        var args = Array.prototype.slice.call(arguments);
+        var path = args.join("/");
+        return path;
+        }
+
+        var folderPath = getcwd();
+        // console.log(folderPath);
+
+        var select_color_script = join(folderPath, "11.一键描边", "00.选择颜色.I.jsfl");
+        // console.log(select_color_script);
+
+        fl.runScript(select_color_script);
+        })();
+
+
+        }
+
+        function alpha_mode_change() {
+        var alpha_mode = fl.xmlui.get("alpha_mode");
+        switch (alpha_mode) {
+        case "percent":
+        fl.xmlui.set("alpha_value", "100");
+        break;
+        case "byte":
+        fl.xmlui.set("alpha_value", "255");
+        break;
+        case "decimal":
+        fl.xmlui.set("alpha_value", "1");
+        break;
+        }
+        }
+
+    </script>
+</dialog>
