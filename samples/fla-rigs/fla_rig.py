@@ -23,6 +23,15 @@ from xfl2svg.svg_renderer import SvgRenderer
 from xfl2svg.color_effect import ColorEffect
 from xfl2svg.util import unescape_entities, get_matrix
 
+_setup_timeline = XflReader.setup_timeline
+def _safe_setup_timeline(self, layers):
+    # a library symbol with no <layers> (an empty symbol) would crash xfl2svg; treat it as an empty timeline
+    if layers is None or len(layers) == 0:
+        from xfl2svg.xfl_reader import Timeline
+        return Timeline(ET.Element('layers'), 0)
+    return _setup_timeline(self, layers)
+XflReader.setup_timeline = _safe_setup_timeline
+
 # ---------------- matrix helpers ----------------
 def _m(el):
     a, b, c, d, tx, ty = (float(v) for v in get_matrix(el)); return [a, b, c, d, tx, ty]
@@ -87,10 +96,11 @@ def decode_dat(path):
 
 # ---------------- renderer with tweens + overrides ----------------
 class RigRenderer(SvgRenderer):
-    def __init__(self, reader, overrides=None):
-        super().__init__(reader); self.ov = overrides or {}
+    def __init__(self, reader, overrides=None, hide=()):
+        super().__init__(reader); self.ov = overrides or {}; self.hide = tuple(hide)
 
     def _render_element(self, element, id, frame_offset, color_effect, inside_mask):
+        if self.hide and unescape_entities(element.get('libraryItemName') or '').startswith(self.hide): return {}, []
         if element.tag.endswith('DOMBitmapInstance'):
             png = getattr(self.xfl_reader, 'bitmap_png', lambda n: None)(unescape_entities(element.get('libraryItemName')))
             if png is None: return {}, []
@@ -195,8 +205,9 @@ class Rig:
             for b in self.nested(pose, lambda r: r in self.blinks): ov[b] = self.blinks[b][eye]
         return ov
 
-    def svg(self, pose, frame=0, mouth=None, eye=None, scale=2.0, size=(1600, 2000), origin=(800, 1800)):
-        r = RigRenderer(self.reader, self.overrides(pose, mouth, eye))
+    def svg(self, pose, frame=0, mouth=None, eye=None, scale=2.0, size=(1600, 2000), origin=(800, 1800), hide=()):
+        """hide: library-name prefixes left out of the drawing (e.g. a chair baked into a sitting pose)"""
+        r = RigRenderer(self.reader, self.overrides(pose, mouth, eye), hide or getattr(self, 'hide', ()))
         defs, body = r._render_timeline(pose, frame, ColorEffect(), False, 'symbol')
         W, H = size
         svg = ET.Element('svg', {'xmlns': 'http://www.w3.org/2000/svg', 'version': '1.1', 'width': f'{W}px', 'height': f'{H}px', 'viewBox': f'0 0 {W} {H}'})

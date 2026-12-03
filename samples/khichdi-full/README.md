@@ -29,3 +29,22 @@ Third pass (review notes):
 - **Staging.** One size per character, scaled by depth from each plate's horizon. Meals are eaten sitting on the floor with steaming plates (Hari too). Meera sits on the bed. Kamla sleeps under a razai in the heater room. Speakers face whoever they address.
 - **Acting.** Worried brows and tears for Meera; shiver and coughs with a cough sound for Hari; a doctor explains; khushbu steam rises from the dabba.
 - **Places.** Workers in the khet, a mela with stalls and a crowd panned left to right, and a thela with the kadhai on the counter, Meera behind it, and customers who eat and pay.
+
+Fourth pass (review notes):
+- **Held objects on the palm.** Anyone holding something (dibbi, pot, paneer plate, katori, thali) uses their rig's arm-out talk pose, frozen on the frame where the arm is furthest out. The object sits on the palm, measured from the rendered pose. The pose holds for the whole scene.
+- **Real sitting poses only.**
+  - Kamla, Meera and Maa sit on the floor with their own sit poses.
+  - Hari and Vikram sit on cane mudhas, with thalis on low chowkis. Hari uses his chair pose with the chair hidden: `#nochair`, scaled ×1.5 so it matches his standing pose.
+  - In the sick room Hari sits on the edge of the charpai.
+  - Rohan's and Riya's rigs have no sitting pose, so they stand and serve.
+  - Riya cooks standing at the chulha painted in the kitchen plate, with the dibbi on her palm.
+- **Grounded.**
+  - The masala bowl is on the floor beside Maa.
+  - Khet villagers stand on the paths and the grass: digging, walking, cycling past. None stand on the crops and none sit.
+- **Villagers from FLA rigs.** The mela, mela-buy and thela crowds are other FLA characters. None are used for the cast:
+  - village_man, village_man_2/3/5, women_6, young_boy and two old women from the dadi file.
+  - Each has blinks and a real pose, with plates and katoris on their palms.
+- **New doctor.** The village_teacher rig, with the shirt turned into a white coat and a stethoscope.
+- **Cough.**
+  - A synthesised chesty cough: an inhale, then three coughs, each a glottal "kh" burst with a voiced tail, plus a little reverb.
+  - A small forward bend on each cough. No camera shake.

@@ -162,3 +162,35 @@ if __name__ == '__main__':
     for im in (dabba(400), paneer_bowl(400), money(260, 20), money(260, 50), cloud(700, 1)):
         sheet.alpha_composite(im, (x, 650)); x += im.width + 20
     sheet.convert('RGB').save(out)
+
+@functools.lru_cache(maxsize=8)
+def mudha(w):
+    """cane mudha (village stool, knee height) seen from the front: woven hourglass body, round padded top"""
+    W = w * SS; H = int(W * 1.05); img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img, 'RGBA'); lw = max(3, int(W * 0.012))
+    cx = W / 2; top, bot = H * 0.14, H * 0.93; rx_t, rx_m, ry = W * 0.46, W * 0.30, W * 0.13
+    pts = []
+    for k in range(25):
+        u = k / 24; y = top + (bot - top) * u; r = rx_m + (rx_t - rx_m) * (2 * u - 1) ** 2; pts.append((cx - r, y))
+    pts += [(2 * cx - x, y) for x, y in reversed(pts)]
+    d.polygon(pts, fill=(196, 150, 84, 255), outline=OUT, width=lw)
+    for k in range(1, 12):                                                         # woven cane diagonals
+        y = top + (bot - top) * k / 12; u = k / 12; r = rx_m + (rx_t - rx_m) * (2 * u - 1) ** 2
+        d.line([cx - r * 0.95, y, cx + r * 0.95, y], fill=(150, 104, 52, 200), width=max(1, lw // 2))
+    for s in (-1, 1):
+        for k in range(-4, 5):
+            d.line([cx + k * W * 0.07, top + ry * 0.5, cx + k * W * 0.07 + s * W * 0.05, bot - ry * 0.3], fill=(168, 120, 62, 120), width=max(1, lw // 2))
+    _ell(d, cx, bot, rx_t * 0.98, ry * 0.8, fill=(160, 112, 58, 255), outline=OUT, width=lw)
+    _ell(d, cx, top, rx_t, ry, fill=(150, 60, 50, 255), outline=OUT, width=lw)                 # cloth-covered seat
+    _ell(d, cx - rx_t * 0.2, top - ry * 0.25, rx_t * 0.5, ry * 0.35, fill=(190, 92, 78, 170))
+    return _down(img, w)
+
+@functools.lru_cache(maxsize=8)
+def chowki(w):
+    """low wooden chowki (a little table a thali is set on), front view"""
+    W = w * SS; H = int(W * 0.42); img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img, 'RGBA'); lw = max(3, int(W * 0.010))
+    th = H * 0.16; d.polygon([(W * 0.06, H * 0.02), (W * 0.94, H * 0.02), (W * 0.99, th), (W * 0.01, th)], fill=(150, 96, 52, 255), outline=OUT, width=lw)
+    d.rectangle([W * 0.01, th, W * 0.99, th + H * 0.10], fill=(118, 72, 38, 255), outline=OUT, width=lw)
+    for x in (0.05, 0.85):
+        d.rectangle([W * x, th + H * 0.10, W * (x + 0.10), H * 0.98], fill=(124, 78, 40, 255), outline=OUT, width=lw)
+    d.line([W * 0.08, H * 0.06, W * 0.6, H * 0.06], fill=(200, 150, 100, 160), width=lw)
+    return _down(img, w)

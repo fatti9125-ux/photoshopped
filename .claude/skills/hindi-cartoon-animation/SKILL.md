@@ -126,14 +126,14 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 - Seated on charpai/bench: knees forward, hands on lap; elders sit with slight forward lean.
 - Hip position never moves during a seated dialogue.
 
-- Meals are eaten on the floor: every diner (sasur too) sits cross-legged with a steaming plate of the dish in front; men's dialogue during a meal is shot in that row.
-- On a bed: sit on the mattress line (seated pose), not on the floor. Sleeping: lying under a razai, eyes closed, quilt breathing.
+- Meals: diners whose rig has a floor-sit pose sit cross-legged on the mat with a steaming plate in front; diners whose rig only has a chair/bench sit sit on a cane mudha with the thali on a low chowki; a character with no sitting pose stands and serves (holding the pot or a thali). Use only the rig's own poses: a standing body cut at the hips with a pasted lap looks detached.
+- On a charpai/bed: sit on its edge with the seated pose, feet on the floor. Sleeping: lying under a razai, eyes closed, quilt breathing.
 
 ### 4.7 Work loops
 - **Sweeping** (clip 05, `sweep-loop_clip05.jpg`): long broom held with both hands low; body slightly bent; broom tip sweeps a pendulum arc on the ground, ≈ 0.7–1 s per stroke *(approx)*, ease-in-out at each end; camera slowly pushes in/pans with her.
 - **Raking / field sweeping** (clip 11): same arc, larger body bend, other characters stand idle watching.
 - **Cooking / stirring** (clip 03, 13): seated at floor stove, ladle hand loops a small circle; other hand steadies the pot; flames and steam are looping overlays on the pot.
-- **Holding dishes / serving** (clip 09): plate held flat at waist height with one hand under it, other hand gestures; the plate is parented to the hand and never floats.
+- **Holding dishes / serving** (clip 09): the arm is held out with the palm open and up, and the object (dibbi, pot, plate, katori) rests on the palm; the pose stays the same for the whole scene while the character talks or listens. The object is parented to the palm and never floats; anything put down rests on the floor, a chowki, a counter or the chulha.
 - Loops must cycle seamlessly; hold the loop while dialogue happens over it.
 
 ### 4.8 Eating — see `frame-strips/eating-hand-to-mouth_clip03.jpg`
@@ -151,7 +151,7 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 ### 4.10 Emotion and body effects
 - **Worried:** inner ends of the eyebrows lift (brow flip), eyes glisten, tears roll down in drops; hold the face 1–2 s after the line.
 - **Cold:** a fast small body shiver (≈ 11 Hz, a few pixels) while the character is outside or ill.
-- **Cough:** a forward jerk of the torso with a cough sound effect on the same frame; a doctor character explains the illness.
+- **Cough:** a small forward bend of the torso on each cough with a real cough sound (inhale, then 2–3 throaty coughs with a voiced tail), never a thud/knock; the camera does not shake. A doctor is his own character, not a recolour of the cast.
 - **Aroma (khushbu):** soft steam curls rising from the pot or dabba and drifting toward the listeners.
 
 ---
@@ -216,4 +216,8 @@ Keep the CHARACTER LOCK text **identical** (copy-paste) for every shot of that c
 - [ ] Background is the original painting: no white/colour cast; fog and clouds sit inside the painting.
 - [ ] Every named object/place in the line is on screen when it is said; inserts show the whole object.
 - [ ] Sizes match the set and each other; objects rest on surfaces (pot on the counter, plate on the floor).
+- [ ] Held objects sit on the open palm of the arm-out pose, same pose all scene; outstretched arms don't cross.
+- [ ] Every seated character uses a sitting pose from their own rig (floor, mudha or charpai edge); no pasted laps.
+- [ ] Extras are rigged characters with feet on the ground (paths, not crops); nobody sits where it makes no sense.
+- [ ] A new role (doctor) is a character not used elsewhere; coughs sound like coughs and don't shake the camera.
 - [ ] Shot length 2–12 s; reaction cuts 0.7–2.5 s; 180° rule respected.
