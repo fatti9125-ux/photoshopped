@@ -1,32 +1,35 @@
 """The complete Khichdi story (13:08 voiceover, 10 scenes, 78 turns) with the rigged Animate characters from Drive.
 
-The rules this renderer enforces (from user feedback on the 5-minute cut):
-- The camera follows the voice. Speaker turns come from align_full.py (voice-model alignment, not word counts). Every
-  dialogue shot is framed on whoever is talking, and only that character lip-syncs and gestures.
-- No face is ever cut by the frame edge. A camera solver frames each shot from the characters' head boxes (measured
-  from the rig renders). It shifts or widens the frame until every head is either fully in or fully out, over the
-  whole camera move. `--check` audits every shot.
-- The visuals keep changing: every scene has several sets, and long turns are split into different framings
-  (medium, close, two-shot, wide). Inserts that would take the speaker off screen are shown picture-in-picture.
-- Meera's maika is a different village: the Drive village plates in a warm flashback grade. Her mother's hut has no
-  heater and no gas, only a mud chulha burning in the middle of the room, with Maa and young Meera seated on either
-  side.
+Rules this renderer enforces (from user feedback on the earlier cuts):
+- The camera follows the voice. Speaker turns come from align_full.py (voice-model alignment). Inside a narration turn,
+  shots start on the phrase they illustrate: ph(turn, 'phrase') maps a phrase to its time by counting words over the
+  voiced chunks of the turn.
+- Show what is said. Every narrated thing gets its own picture: the sky and the foggy village for "December ki kadak
+  thand", the masala full screen, the dibbi full screen on light green, Maa holding her masala, the razai on Meera's
+  bed, the family eating on the floor, the doctor at Babuji's bed, the mela crowd, customers paying at the thela.
+- Backgrounds are the original paintings, no colour grade. Fog is drawn as soft drifting bands in world space, clouds
+  as painted puffs that sail across the sky.
+- One scale for everybody. A plate has a horizon (hz): a standing adult whose feet are at y is (y - hz) / 0.92 tall,
+  times a per-character factor. Sitting, cooking, chair and lying poses use the same pixels-per-unit as the character's
+  standing pose, so a seated head is the same size as a standing one at the same depth.
+- No face is cut by the frame edge (camera solver on head boxes, `--check` audits every shot).
 
 Usage: VO=<full voiceover> SCR=<scratch> python3 render_full.py <out.mp4> [--at=t1,t2,..] [--jobs N] [--check] [--plan]
 """
-import sys, os, json, math, zlib, types, hashlib, subprocess, functools
+import sys, os, json, math, zlib, types, hashlib, subprocess, functools, copy, re
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageFont, ImageChops
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__)); SAMPLES = os.path.dirname(HERE)
-for p in (os.path.join(SAMPLES, 'khichdi-story'), os.path.join(SAMPLES, 'green-screen-animation', 'tools'), os.path.join(SAMPLES, 'fla-rigs')):
+for p in (os.path.join(SAMPLES, 'khichdi-story'), os.path.join(SAMPLES, 'green-screen-animation', 'tools'), os.path.join(SAMPLES, 'fla-rigs'), HERE):
     sys.path.insert(0, p)
-import render_story as RS, props
+import render_story as RS, props, props2
 from render_story import Story, OW, OH, FPS, smooth
 from rig import blink_state
 
 SCR = os.environ['SCR']; VO = os.environ['VO']
 FLA = os.path.join(SCR, 'fla'); CACHE = os.path.join(SCR, 'fla_cache5'); os.makedirs(CACHE, exist_ok=True)
 STORY_BGS = os.path.join(SCR, 'story', 'bgs'); DRIVE_BGS = os.path.join(SCR, 'drive_bgs'); BITMAPS = os.path.join(SCR, 'fla_bitmaps')
+SHEET_PARTS = os.path.join(SAMPLES, 'sheet-trio', 'parts')
 FONT = os.path.join(SAMPLES, 'khichdi-trio', 'fonts', 'noto-sans-devanagari-devanagari-700-normal.woff2')
 
 TJ = json.load(open(os.path.join(HERE, 'turns_full.json')))
@@ -35,20 +38,47 @@ TURNS = {}
 for t in TJ:
     if t['who'] != 'Narrator': TURNS.setdefault(t['who'], []).append([t['t0'] + 0.03, t['t1'] - 0.03])
 
-# ---------------- cast: (idle pose, talking pose) per mode ----------------
+# ---------------- phrase timing inside a turn ----------------
+SIL = json.load(open(os.path.join(HERE, 'silences.json')))
+def voiced(a, b):
+    out, cur = [], a
+    for s, e in SIL:
+        if e <= a or s >= b: continue
+        if s > cur: out.append((cur, min(s, b)))
+        cur = max(cur, e)
+    if cur < b: out.append((cur, b))
+    return out
+
+def ph(i, phrase):
+    """time at which `phrase` starts inside turn i (word share mapped onto the voiced chunks)"""
+    t = TJ[i]; txt = t['text']; k = txt.lower().find(phrase.lower()); assert k >= 0, (i, phrase)
+    frac = len(txt[:k].split()) / max(1, len(txt.split()))
+    sp = voiced(t['t0'], t['t1']); tot = sum(b - a for a, b in sp); goal = frac * tot
+    for a, b in sp:
+        if goal <= b - a: return round(a + goal - 0.08, 2)
+        goal -= b - a
+    return t['t1']
+
+# ---------------- cast: (idle pose, talking pose) per mode; 'stand' is every character's scale reference ----------------
 CAST = {
     'Meera':      dict(rig='village_lady_2', native='right', stand=('Symbol 12', 'Duplicate Items Folder/Symbol 12 copy'),
                        sit=('Symbol 34', 'Duplicate Items Folder/Symbol 34 copy'), cook=('Duplicate Items Folder/Symbol 14 copy', None)),
-    'Maa':        dict(rig='dadi', native='left', sit=('Duplicate Items Folder/Symbol 46', 'Duplicate Items Folder/Symbol 46 copy 3')),
-    'Kamla Devi': dict(rig='village_lady', native='left', stand=('Symbol 1', 'Duplicate Items Folder/Symbol 1 copy 6')),
+    'Maa':        dict(rig='dadi', native='left', stand=('Duplicate Items Folder/Symbol 46 copy 2', 'Symbol 46'),
+                       sit=('Duplicate Items Folder/Symbol 46', 'Duplicate Items Folder/Symbol 46 copy 3')),
+    'Kamla Devi': dict(rig='village_lady', native='left', stand=('Symbol 1', 'Duplicate Items Folder/Symbol 1 copy 6'),
+                       sit=('Duplicate Items Folder/Symbol 1 copy 4', 'Duplicate Items Folder/Symbol 1 copy 7')),
     'Riya':       dict(rig='village_girl_2', native='left', stand=('Duplicate Items Folder/Symbol 18', 'Duplicate Items Folder/Symbol 18 copy 3')),
     'Simran':     dict(rig='girl_young', native='left', stand=('Symbol 27', 'Duplicate Items Folder/Symbol 27')),
     'Shanti':     dict(rig='village_lady_1', native='right', stand=('Symbol 16', 'Duplicate Items Folder/Symbol 16 copy')),
     'Neelam':     dict(rig='village_girls', native='left', stand=('Symbol 1', 'Duplicate Items Folder/Symbol 1 copy')),
     'Vikram':     dict(rig='young_man', native='left', stand=('Symbol 67', 'Duplicate Items Folder/Symbol 67 copy 2')),
     'Rohan':      dict(rig='young_man_2', native='left', stand=('Symbol 1', 'Duplicate Items Folder/Symbol 1 copy 2')),
-    'Hariprasad': dict(rig='mukhiya', native='left', chair=('Symbol 41', 'Symbol 40')),
+    'Hariprasad': dict(rig='mukhiya', native='left', stand=('Symbol 18', 'Duplicate Items Folder/Symbol 18 copy'), chair=('Symbol 41', 'Symbol 40')),
+    'Doctor':     dict(rig='young_man_2', native='left', stand=('Symbol 1', 'Duplicate Items Folder/Symbol 1 copy 2')),
 }
+ROLE_H = {'Meera': 0.97, 'Maa': 0.93, 'Kamla Devi': 1.0, 'Riya': 0.97, 'Simran': 0.92, 'Shanti': 0.99, 'Neelam': 0.95,
+          'Vikram': 1.07, 'Rohan': 1.05, 'Hariprasad': 1.06, 'Doctor': 1.06}
+POSE_ADJ = {}                     # per-pose fine scale (rig|pose -> factor), set after the lineup check
 PX_H = 2000
 
 VIS = {'REST': 0, 'MBP': 3, 'U': 2, 'O': 2, 'E': 4}
@@ -62,14 +92,13 @@ def mouth_key(seq, f):
 
 # ---------------- per-pose metadata: render scale, canvas, feet anchor, head box ----------------
 META = os.path.join(CACHE, 'meta.json')
-# the chair back rises above Hariprasad's turban, so his head box is set by hand (pose-image pixels)
 HEAD_PX = {'mukhiya|Symbol 41': (395, 40, 615, 310), 'mukhiya|Symbol 40': (395, 40, 640, 330)}
 def build_meta():
     from fla_rig import Rig, pose_box, render_pngs
     meta = json.load(open(META)) if os.path.exists(META) else {}
     rigs = {}; changed = False
     for role, c in CAST.items():
-        stand_idle = (c.get('stand') or c.get('sit') or c.get('chair'))[0]
+        stand_idle = c['stand'][0]
         for kind in ('stand', 'sit', 'cook', 'chair'):
             for pose in c.get(kind, ()):
                 if not pose: continue
@@ -85,17 +114,16 @@ def build_meta():
                     band = a[int(yb - (yb - rows.min()) * 0.04):yb + 1]; ax = float(np.where(band.any(0))[0].mean())
                     meta[key] = dict(scale=sc, size=size, origin=origin, anchor=(ax, float(yb + 1)), frames=rig.info[pose]['frames'], h=float(yb - rows.min()))
                     changed = True
-                if meta[key].get('head_v') != 2 or key in HEAD_PX:
+                if meta[key].get('head_v') != 3 or key in HEAD_PX:
                     m = meta[key]; a = np.array(Image.open(out).getchannel('A')) > 128; rows = np.where(a.any(1))[0]
-                    top = rows.min(); hh = 0.17 * PX_H                      # the head is the top ~17% of a standing figure
+                    top = rows.min(); hh = 0.17 * PX_H * m['scale'] / meta.get(f"{c['rig']}|{stand_idle}", m)['scale']
                     band = a[top:int(top + hh)]; cols = np.where(band.any(0))[0]
-                    # a raised hand can widen the band: keep the column run around the topmost pixel
-                    topcol = float(np.where(a[top])[0].mean()); run = cols[np.abs(cols - topcol) < 0.16 * PX_H]
+                    topcol = float(np.where(a[top])[0].mean()); run = cols[np.abs(cols - topcol) < 0.9 * hh]
                     ax, ay = m['anchor']
                     m['head'] = [float(run.min() - ax), float(top - ay), float(run.max() - ax), float(top + hh - ay)]
                     if key in HEAD_PX: hx0, hy0, hx1, hy1 = HEAD_PX[key]; m['head'] = [hx0 - ax, hy0 - ay, hx1 - ax, hy1 - ay]
                     cols_all = np.where(a.any(0))[0]; m['body'] = [float(cols_all.min() - ax), float(top - ay), float(cols_all.max() - ax), 0.0]
-                    m['head_v'] = 2; changed = True
+                    m['head_v'] = 3; changed = True
     if changed: json.dump(meta, open(META, 'w'), indent=1)
 if '--worker' not in sys.argv and '--part' not in sys.argv: build_meta()
 MET = json.load(open(META))
@@ -104,95 +132,197 @@ def state_png(rig, pose, frame, mouth, eye):
     return os.path.join(CACHE, hashlib.md5(f'{rig}|{pose}|{frame}|{mouth}|{eye}'.encode()).hexdigest()[:16] + '.png')
 
 # ---------------- staging ----------------
-NIGHT = (0.55, 0.6, 0.85); FIRE = (0.78, 0.66, 0.62)
-def A(role, x, floor, height, mode='stand', face=None, **kw):
-    return dict(role=role, x=x, floor=floor, height=height, mode=mode, face=face, **kw)
+NIGHT = (0.80, 0.82, 0.95); FIRE = (0.95, 0.80, 0.70)
+HIP, LAP = 0.47, 0.07           # floor sitting: hip height of a standing figure, lap height (fractions of standing height)
+def A(role, x, floor, mode='stand', face=None, **kw): return dict(role=role, x=x, floor=floor, mode=mode, face=face, **kw)
+def PR(kind, x, y, w, **kw): return dict(role='_prop', kind=kind, x=x, floor=y, w=w, **kw)
+def X(src, x, floor, **kw): return dict(role='_extra', src=src, x=x, floor=floor, **kw)
+def chulha(x, y, w): return dict(role='_chulha', x=x, floor=y, w=w, z=y - 1)
 
-def facing(a): return a['face'] or CAST[a['role']]['native']
+def facing(a): return a.get('face') or CAST[a['role']]['native']
+def poses_of(a): c = CAST[a['role']]; return c['stand'] if a['mode'] in ('floorsit', 'lie') else c[a['mode']]
+
+def kpx(a, pose):
+    """world px per pose px: the standing pose sets the scale for every pose of the character"""
+    c = CAST[a['role']]; ref = MET[f"{c['rig']}|{c['stand'][0]}"]; m = MET[f"{c['rig']}|{pose}"]
+    return a['H'] / (ref['h'] / ref['scale']) / m['scale'] * POSE_ADJ.get(f"{c['rig']}|{pose}", 1.0)
+
+def feet_y(a):
+    """world y of the pose's feet anchor (floor sitting drops the standing figure so its hips sit on the floor)"""
+    return a['floor'] + (HIP - 0.08) * a['H'] if a['mode'] == 'floorsit' else a['floor']
 
 def boxes(a):
     """world-space head box and body box of an actor"""
-    c = CAST[a['role']]; idle, talk = c[a['mode']]; k = a['height'] / MET[f"{c['rig']}|{idle}"]['h']
-    hb = None; bb = None
-    for p in (idle, talk):
+    if a['role'] == '_extra':
+        H = a['H']; return [a['x'] - 0.07 * H, a['floor'] - H, a['x'] + 0.07 * H, a['floor'] - 0.84 * H], [a['x'] - 0.15 * H, a['floor'] - H, a['x'] + 0.15 * H, a['floor']]
+    if a['mode'] == 'lie':
+        H = a['H']; return [a['x'] - 0.10 * H, a['floor'] - 0.08 * H, a['x'] + 0.10 * H, a['floor'] + 0.08 * H], [a['x'] - 0.1 * H, a['floor'] - 0.12 * H, a['x'] + H, a['floor'] + 0.1 * H]
+    c = CAST[a['role']]; hb = bb = None
+    for p in poses_of(a):
         if not p: continue
-        m = MET[f"{c['rig']}|{p}"]; h = list(m['head']); b = list(m['body'])
+        m = MET[f"{c['rig']}|{p}"]; k = kpx(a, p); h = [v * k for v in m['head']]; b = [v * k for v in m['body']]
         hb = h if hb is None else [min(hb[0], h[0]), min(hb[1], h[1]), max(hb[2], h[2]), max(hb[3], h[3])]
         bb = b if bb is None else [min(bb[0], b[0]), min(bb[1], b[1]), max(bb[2], b[2]), 0.0]
     if facing(a) != c['native']: hb = [-hb[2], hb[1], -hb[0], hb[3]]; bb = [-bb[2], bb[1], -bb[0], 0.0]
-    X, Y = a['x'], a['floor']
-    head = [X + hb[0] * k, Y + hb[1] * k, X + hb[2] * k, Y + hb[3] * k]
-    if 'clip_y' in a: pass
-    body = [X + bb[0] * k, Y + bb[1] * k, X + bb[2] * k, Y]
-    return head, body
+    X_, Y = a['x'] + a.get('dx', 0), feet_y(a)
+    return [X_ + hb[0], Y + hb[1], X_ + hb[2], Y + hb[3]], [X_ + bb[0], Y + bb[1], X_ + bb[2], a['floor']]
 
-# sets: background + blocking (+ effects).  Positions are in the 3840x2160 plate.
-def chulha(x, y, w): return dict(role='_chulha', x=x, floor=y, w=w, z=y - 1)
+def is_person(a): return not a['role'].startswith('_')
+
+# horizon per plate: a standing adult at feet-y is (y - hz) / 0.92 tall
+HZ = {'BG01_Family_Kitchen_Day': 912, 'BG13_Family_Kitchen_Night': 912, 'BG02_Family_Courtyard_Day': 640, 'BG03_Winter_Mohalla_Lane': 756,
+      'BG04_Neighbor_Window_Exterior': 722, 'BG06_Family_Dining_Room': 486, 'BG07_Meera_Bedroom_Day': 450, 'BG08_Meera_Bedroom_Night': 450,
+      'BG09_Riya_Heater_Bedroom': 408, 'BG10_Locked_Kitchen_Corridor_Night': 676, 'BG11_Secret_Backyard_Night': 641, 'BG12_Hariprasad_Sickroom': 456,
+      'BG14_Winter_Food_Mela': 836, 'BG15_Khichdi_Thela_Morning': 960, '12_village': 1150, 'village_kheat': 700, 'village_h_int': 560,
+      'village_chopal': 1100, 'sky_jungal': 900}
+
+GROUND_FOG = dict(y=1950, th=420, a=0.30)
+# ---------------- sets ----------------
+BEDQ = dict(color=(160, 32, 44), trim=(236, 186, 70))                 # razai drawn over a sleeper
 SETS = {
-    'lane':          dict(bg='BG03_Winter_Mohalla_Lane', fx=['fog'], dof=False),
-    'lane_pair':     dict(bg='BG03_Winter_Mohalla_Lane', fx=['fog'], actors=[A('Shanti', 1500, 2050, 1350), A('Neelam', 2350, 2060, 1350)]),
-    'chopal':        dict(bg='village_chopal@winter', fx=['fog', 'wisps'], wisps=(3300, 1150), dof=False),
-    'chopal_pair':   dict(bg='village_chopal@winter', fx=['fog'], actors=[A('Shanti', 1500, 1990, 1350), A('Neelam', 2500, 2000, 1350)], dof=False),
-    'window':        dict(bg='BG04_Neighbor_Window_Exterior', fx=['wisps'], wisps=(2350, 1150),
-                          actors=[A('Shanti', 1000, 2100, 1450, clip_y=1112, shadow=False, z=0), A('Neelam', 2550, 2080, 1450, z=1)]),
-    'window_smoke':  dict(bg='BG04_Neighbor_Window_Exterior', smoke=[(3500, 900, 120)],
-                          actors=[A('Shanti', 1000, 2100, 1450, clip_y=1112, shadow=False, z=0), A('Neelam', 2550, 2080, 1450, z=1)]),
-    'kitchen':       dict(bg='BG01_Family_Kitchen_Day', fx=['steam'], steam=[(3170, 1110, 40), (3400, 1110, 40)], actors=[A('Meera', 2500, 2060, 1250, 'cook')]),
-    # ---- maika (flashback): Drive village plates, warm grade ----
-    'maika_village': dict(bg='12_village@warm', grade='flashback', dof=False),
-    'maika_road':    dict(bg='12_village@warm', grade='flashback', actors=[A('Meera', 1750, 2010, 1150, face='left')]),
-    'maika_fields':  dict(bg='village_kheat@warm', grade='flashback', dof=False),
-    'maika_hut':     dict(bg='village_h_int@warm', grade='flashback', glow=(1900, 1700, 1500),
-                          actors=[chulha(1900, 1950, 640), A('Maa', 2640, 2030, 900, 'sit'), A('Meera', 1170, 2050, 860, 'sit')]),
-    'maika_hut_empty': dict(bg='village_h_int@warm', grade='flashback', glow=(1900, 1700, 1500), actors=[chulha(1900, 1950, 640)]),
-    # ---- sasural ----
-    'court3':        dict(bg='BG02_Family_Courtyard_Day', fx=['fog'],
-                          actors=[A('Meera', 850, 2050, 1340), A('Kamla Devi', 2350, 2040, 1380, face='right'), A('Riya', 3100, 2060, 1360)]),
-    'riya_room':     dict(bg='BG09_Riya_Heater_Bedroom', actors=[A('Riya', 2550, 2050, 1350)]),
-    'meera_room':    dict(bg='BG07_Meera_Bedroom_Day', actors=[A('Meera', 1650, 2030, 900, 'sit')]),
-    'dining_men':    dict(bg='BG06_Family_Dining_Room', actors=[A('Vikram', 1150, 2050, 1400, face='right'), A('Rohan', 2050, 2060, 1380),
-                                                              A('Hariprasad', 3250, 2000, 1050, 'chair')]),
-    'dining_women':  dict(bg='BG06_Family_Dining_Room', actors=[A('Meera', 900, 2040, 1340), A('Kamla Devi', 2250, 2050, 1380), A('Riya', 3050, 2060, 1360)]),
-    'dining_hari':   dict(bg='BG06_Family_Dining_Room', glow=(3150, 1500, 900), actors=[A('Hariprasad', 3150, 2000, 1050, 'chair')]),
-    'court_ration':  dict(bg='BG02_Family_Courtyard_Day', fx=['fog'],
-                          actors=[A('Meera', 650, 2050, 1340), A('Kamla Devi', 1650, 2040, 1400, face='right'), A('Riya', 2550, 2060, 1360), A('Simran', 3250, 2060, 1340)]),
-    'corridor':      dict(bg='BG10_Locked_Kitchen_Corridor_Night'),
-    'corridor_pair': dict(bg='BG10_Locked_Kitchen_Corridor_Night', actors=[A('Riya', 1100, 2060, 1360, face='right', tint=NIGHT), A('Kamla Devi', 1950, 2050, 1380, tint=NIGHT)]),
-    'room_night':    dict(bg='BG08_Meera_Bedroom_Night', actors=[A('Meera', 1500, 2030, 900, 'sit', tint=NIGHT)]),
-    'sick':          dict(bg='BG12_Hariprasad_Sickroom', night=0.62, actors=[A('Hariprasad', 2700, 2000, 1050, 'chair', tint=NIGHT)]),
-    'sick_day':      dict(bg='BG12_Hariprasad_Sickroom', actors=[A('Hariprasad', 2700, 2000, 1050, 'chair')]),
-    'backyard':      dict(bg='BG11_Secret_Backyard_Night', glow=(2350, 1800, 1100), actors=[A('Meera', 2100, 2040, 1200, 'cook', tint=FIRE)]),
-    'backyard_conf': dict(bg='BG11_Secret_Backyard_Night', glow=(1650, 1800, 1100),
-                          actors=[A('Meera', 1400, 2040, 1200, 'cook', tint=FIRE), A('Kamla Devi', 2550, 2050, 1380, tint=NIGHT), A('Riya', 3300, 2060, 1360, tint=NIGHT)]),
-    'riya_night':    dict(bg='BG09_Riya_Heater_Bedroom', night=0.6, actors=[A('Riya', 2550, 2050, 1350, tint=NIGHT)]),
-    'thela_empty':   dict(bg='BG15_Khichdi_Thela_Morning', fx=['fog'], actors=[A('Rohan', 1750, 1960, 1350)]),
-    'dining6':       dict(bg='BG06_Family_Dining_Room', actors=[A('Vikram', 650, 2050, 1400, face='right'), A('Riya', 1350, 2060, 1360, face='right'),
-                                                          A('Kamla Devi', 2100, 2050, 1380), A('Rohan', 2850, 2060, 1380), A('Simran', 3450, 2060, 1340)]),
-    'riya_phone':    dict(bg='BG09_Riya_Heater_Bedroom', actors=[A('Riya', 2300, 2050, 1350), A('Kamla Devi', 1450, 2040, 1380, face='right')]),
-    'room_theft':    dict(bg='BG08_Meera_Bedroom_Night', actors=[A('Meera', 1100, 2030, 900, 'sit', tint=NIGHT), A('Riya', 2400, 2060, 1360, tint=NIGHT)]),
-    'kitchen_night': dict(bg='BG13_Family_Kitchen_Night', smoke=[(3330, 1480, 90)], actors=[A('Riya', 2700, 2060, 1360)]),
-    'dining_taste':  dict(bg='BG06_Family_Dining_Room', actors=[A('Vikram', 1000, 2050, 1400, face='right'), A('Kamla Devi', 1900, 2050, 1380),
-                                                              A('Riya', 2750, 2060, 1360), A('Hariprasad', 3400, 2000, 1050, 'chair')]),
-    'court_simran':  dict(bg='BG02_Family_Courtyard_Day', actors=[A('Kamla Devi', 1150, 2040, 1380, face='right'), A('Riya', 1850, 2060, 1360, face='right'),
-                                                               A('Simran', 2750, 2060, 1340), A('Meera', 3450, 2050, 1340, face='left')]),
-    'mela':          dict(bg='BG14_Winter_Food_Mela', fx=['fog'], actors=[A('Riya', 900, 2050, 1350, face='right'), A('Shanti', 2700, 2060, 1350, face='left'),
-                                                                        A('Neelam', 3300, 2060, 1350)]),
-    'mela_meera':    dict(bg='BG14_Winter_Food_Mela', glow=(2050, 1850, 900), fx=['steam'], steam=[(2250, 1500, 50)],
-                          actors=[A('Meera', 1950, 2040, 1180, 'cook'), A('Shanti', 2950, 2060, 1350, face='left'), A('Neelam', 3500, 2060, 1350)]),
-    'mela_kamla':    dict(bg='BG14_Winter_Food_Mela', fx=['fog'], actors=[A('Kamla Devi', 1300, 2050, 1380, face='right'), A('Riya', 650, 2060, 1360, face='right')]),
-    'court_kr':      dict(bg='BG02_Family_Courtyard_Day', actors=[A('Kamla Devi', 1700, 2040, 1380, face='right'), A('Riya', 2550, 2060, 1360)]),
-    'room_apology':  dict(bg='BG08_Meera_Bedroom_Night', actors=[A('Meera', 1300, 2030, 900, 'sit', tint=NIGHT), A('Kamla Devi', 2350, 2050, 1380, tint=NIGHT)]),
-    'family':        dict(bg='BG02_Family_Courtyard_Day', actors=[A('Hariprasad', 520, 2000, 1050, 'chair', face='right'), A('Kamla Devi', 1300, 2040, 1380, face='right'),
-                                                          A('Meera', 1980, 2050, 1340, face='left'), A('Rohan', 2620, 2060, 1380), A('Riya', 3170, 2060, 1360),
-                                                          A('Simran', 3660, 2060, 1340)]),
-    'thela':         dict(bg='BG15_Khichdi_Thela_Morning', props=[dict(kind='kadhai_static', x=770, y=1250, w=430, steam=True, shadow=False)],
-                          actors=[A('Meera', 1560, 1980, 1350, face='left'), A('Rohan', 2250, 1990, 1380), A('Riya', 2850, 2000, 1360), A('Shanti', 3450, 2010, 1350, face='left')]),
+    # ===== scene 1 =====
+    'sky':        dict(bg='sky_jungal', clouds=dict(ymax=820, n=9, seed=1), fog=[dict(y=1760, th=520, a=0.55), dict(y=1350, th=260, a=0.22)], dof=False),
+    'village12':  dict(bg='12_village', fog=[dict(y=1540, th=420, a=0.42), dict(y=1950, th=380, a=0.25)], clouds=dict(ymax=700, n=4, seed=3, a=0.6),
+                       smoke=[(461, 1330, 40), (1536, 1400, 40), (2610, 1330, 40), (3533, 1330, 40)], dof=False),
+    'lane':       dict(bg='BG03_Winter_Mohalla_Lane', fog=[GROUND_FOG], wisps=(1820, 1000), dof=False),
+    'window':     dict(bg='BG04_Neighbor_Window_Exterior', fog=[dict(y=2050, th=300, a=0.22)], wisps=(2350, 1150),
+                       actors=[A('Shanti', 1000, 1600, clip_y=1112, shadow=False, z=0), A('Neelam', 2500, 1720, face='left', z=1)]),
+    'kitchen':    dict(bg='BG01_Family_Kitchen_Day', actors=[A('Meera', 2350, 1960, 'cook', steam_rel=(-0.42, -0.62))]),
+    # ===== scene 2: Meera's village (the maika) =====
+    'khet':       dict(bg='village_kheat', fog=[dict(y=1000, th=260, a=0.25)], dof=False,
+                       actors=[X(('sheet', 'W1', 'sit_floor'), 1450, 1230, work=True), X(('sheet', 'M1', 'stand_neutral'), 2250, 1120, work=True, face='left'),
+                               X(('sheet', 'W2', 'sit_floor'), 2850, 1330, work=True, face='left'), X(('sheet', 'W1N', 'stand_neutral'), 3350, 1170, work=True),
+                               X(('sheet', 'M1', 'stand_neutral'), 650, 1290, work=True), X(('fla', 'Shanti'), 1950, 1420, hue=110, work=True, face='left'),
+                               A('Meera', 1150, 1720, face='right')]),
+    'hut':        dict(bg='village_h_int', glow=(2330, 1650, 1300),
+                       actors=[chulha(2330, 1830, 500), A('Maa', 3050, 1870, 'sit', face='left', hold=None), A('Meera', 1720, 1880, 'sit', face='right')]),
+    'hut_maa':    dict(bg='village_h_int', glow=(2330, 1650, 1300),
+                       actors=[chulha(2330, 1830, 500), A('Maa', 3050, 1870, 'sit', face='left', hold=dict(kind='masala_bowl', fx=0.40, fy=0.20, w=0.24)),
+                               A('Meera', 1720, 1880, 'sit', face='right')]),
+    'hut_empty':  dict(bg='village_h_int', glow=(2330, 1650, 1300), actors=[chulha(2330, 1830, 500), A('Maa', 3050, 1870, 'sit', face='left')]),
+    'arrive':     dict(bg='BG03_Winter_Mohalla_Lane', fog=[GROUND_FOG], dof=False,
+                       actors=[A('Kamla Devi', 1650, 1330, face='right'), A('Meera', 2250, 1400, face='left', hold=dict(kind='dibbi', fx=0.16, fy=0.47, w=0.11))]),
+    # ===== scene 3: sasural =====
+    'court3':     dict(bg='BG02_Family_Courtyard_Day', fog=[dict(y=2000, th=300, a=0.18)],
+                       actors=[A('Meera', 950, 1500, face='right'), A('Kamla Devi', 2050, 1520, face='right'), A('Riya', 2850, 1530, face='left')]),
+    'riya_room':  dict(bg='BG09_Riya_Heater_Bedroom', glow=(3380, 1150, 700), actors=[A('Riya', 2700, 1460, face='right')]),
+    'kambal':     dict(bg='BG07_Meera_Bedroom_Day', actors=[A('Meera', 1560, 1430, face='right')]),
+    'dine_men':   dict(bg='BG06_Family_Dining_Room',
+                       actors=[A('Vikram', 1300, 1640, 'floorsit', face='right', eat=True), PR('plate', 1300, 1760, 330),
+                               A('Rohan', 2050, 1660, 'floorsit', face='left', eat=True), PR('plate', 2050, 1780, 330),
+                               A('Hariprasad', 2800, 1640, 'floorsit', face='left', eat=True), PR('plate', 2800, 1760, 330)]),
+    'dine_all':   dict(bg='BG06_Family_Dining_Room',
+                       actors=[A('Hariprasad', 560, 1640, 'floorsit', face='right', eat=True), PR('plate', 560, 1755, 320),
+                               A('Vikram', 1160, 1650, 'floorsit', face='right', eat=True), PR('plate', 1160, 1765, 320),
+                               A('Rohan', 1760, 1660, 'floorsit', face='right', eat=True), PR('plate', 1760, 1775, 320),
+                               A('Kamla Devi', 2380, 1660, 'sit', face='left', eat=True), PR('plate', 2330, 1770, 320),
+                               A('Riya', 2960, 1650, 'floorsit', face='left', eat=True), PR('plate', 2960, 1765, 310),
+                               A('Meera', 3480, 1660, 'sit', face='left'), PR('plate', 3430, 1770, 300)]),
+    # ===== scene 4 =====
+    'court_ration': dict(bg='BG02_Family_Courtyard_Day',
+                       actors=[A('Meera', 750, 1500, face='right'), A('Kamla Devi', 1650, 1510, face='right'), A('Riya', 2450, 1520, face='left'),
+                               A('Simran', 3150, 1530, face='left'),
+                               PR('sack_bajra', 1250, 1560, 300), PR('sack_ghee', 2100, 1570, 260)]),
+    'chopal_pair': dict(bg='village_chopal', fog=[dict(y=1500, th=300, a=0.22)], dof=False,
+                       actors=[A('Shanti', 1500, 1950, face='right'), A('Neelam', 2400, 1960, face='left')]),
+    'bed_night':  dict(bg='BG08_Meera_Bedroom_Night', actors=[A('Meera', 2350, 1085, 'sit', face='right', depth=1390, shadow=False, tint=(0.86, 0.88, 0.98))]),
+    'bed_day':    dict(bg='BG07_Meera_Bedroom_Day', actors=[A('Meera', 2350, 1085, 'sit', face='right', depth=1390, shadow=False)]),
+    'sick_night': dict(bg='BG12_Hariprasad_Sickroom', night=0.74,
+                       actors=[A('Hariprasad', 2750, 1150, 'floorsit', face='left', depth=1440, shadow=False, shiver=True, cough=True)]),
+    'sick_day':   dict(bg='BG12_Hariprasad_Sickroom',
+                       actors=[A('Hariprasad', 2750, 1150, 'floorsit', face='left', depth=1440, shadow=False, shiver=True, cough=True)]),
+    'sick_doc':   dict(bg='BG12_Hariprasad_Sickroom',
+                       actors=[A('Hariprasad', 2750, 1150, 'floorsit', face='left', depth=1440, shadow=False, shiver=True, cough=True),
+                               A('Doctor', 1900, 1520, face='right', coat=True), A('Kamla Devi', 1250, 1500, face='right')]),
+    # ===== scene 5 =====
+    'kamla_sleep': dict(bg='BG09_Riya_Heater_Bedroom', night=0.82, glow=(3380, 1150, 700),
+                       actors=[A('Kamla Devi', 520, 1080, 'lie', depth=1480, sleep=True, quilt=dict(x1=1880, **BEDQ))]),
+    'riya_wake':  dict(bg='BG09_Riya_Heater_Bedroom', night=0.82, glow=(3380, 1150, 700), wisps=(1700, 820),
+                       actors=[A('Kamla Devi', 520, 1080, 'lie', depth=1480, quilt=dict(x1=1880, **BEDQ)), A('Riya', 2350, 1520, face='left')]),
+    'yard':       dict(bg='BG11_Secret_Backyard_Night', glow=(2000, 1350, 900), actors=[A('Meera', 1900, 1520, 'cook', tint=FIRE, steam_rel=(-0.42, -0.62))]),
+    'yard_conf':  dict(bg='BG11_Secret_Backyard_Night', glow=(1500, 1400, 900),
+                       actors=[chulha(1500, 1500, 300), A('Meera', 1120, 1490, face='right', tint=FIRE),
+                               A('Kamla Devi', 2250, 1500, face='left', tint=NIGHT), A('Riya', 2950, 1510, face='left', tint=NIGHT)]),
+    'yard_hari':  dict(bg='BG11_Secret_Backyard_Night', glow=(1500, 1400, 900),
+                       actors=[chulha(1500, 1500, 300), A('Hariprasad', 620, 1480, face='right', tint=NIGHT, cough=True),
+                               A('Meera', 1120, 1490, face='right', tint=FIRE), A('Kamla Devi', 2250, 1500, face='left', tint=NIGHT),
+                               A('Riya', 2950, 1510, face='left', tint=NIGHT)]),
+    # ===== scene 6 =====
+    'thela_empty': dict(bg='BG15_Khichdi_Thela_Morning', fog=[GROUND_FOG], actors=[A('Rohan', 1750, 1700, face='left')]),
+    'dining6':    dict(bg='BG06_Family_Dining_Room', actors=[A('Kamla Devi', 650, 1550, face='right'), A('Vikram', 1300, 1560, face='right'),
+                       A('Riya', 2000, 1560, face='left'), A('Rohan', 2700, 1570, face='left'), A('Simran', 3350, 1570, face='left')]),
+    'dining6_r':  dict(bg='BG06_Family_Dining_Room', actors=[A('Kamla Devi', 650, 1550, face='right'), A('Vikram', 1300, 1560, face='right'),
+                       A('Riya', 2000, 1560, face='right'), A('Rohan', 2700, 1570, face='left'), A('Simran', 3350, 1570, face='left')]),
+    'riya_phone': dict(bg='BG09_Riya_Heater_Bedroom', glow=(3380, 1150, 700), actors=[A('Riya', 2450, 1480, face='left', phone=True), A('Kamla Devi', 1550, 1470, face='right')]),
+    # ===== scene 7 =====
+    'theft':      dict(bg='BG08_Meera_Bedroom_Night',
+                       actors=[A('Meera', 1830, 1060, 'lie', depth=1390, sleep=True, quilt=dict(x1=3000, color=(120, 80, 140), trim=(220, 200, 150))),
+                               A('Riya', 1150, 1500, face='right', tint=NIGHT, hold=dict(kind='dibbi', fx=0.16, fy=0.47, w=0.11))]),
+    'kitchen_night': dict(bg='BG13_Family_Kitchen_Night', actors=[A('Riya', 2200, 1760, face='left', hold=dict(kind='dibbi', fx=0.16, fy=0.47, w=0.11))]),
+    'riya_cook':  dict(bg='BG13_Family_Kitchen_Night', glow=(2650, 1650, 900),
+                       actors=[A('Riya', 2050, 1820, 'floorsit', face='right'), chulha(2650, 1880, 420)]),
+    'riya_cook_smoke': dict(bg='BG13_Family_Kitchen_Night', glow=(2650, 1650, 900), blacksmoke=[(2650, 1480, 120), (1700, 900, 300)],
+                       actors=[A('Riya', 2050, 1820, 'floorsit', face='right'), chulha(2650, 1880, 420, ) | dict(burnt=True)]),
+    'dine_taste': dict(bg='BG06_Family_Dining_Room',
+                       actors=[A('Hariprasad', 700, 1640, 'floorsit', face='right', eat=True), PR('plate_burnt', 700, 1755, 320),
+                               A('Vikram', 1400, 1650, 'floorsit', face='right'), PR('plate_burnt', 1400, 1765, 320),
+                               A('Kamla Devi', 2150, 1660, 'sit', face='left'), PR('plate_burnt', 2100, 1770, 320),
+                               A('Riya', 2850, 1650, 'floorsit', face='left'), PR('plate_burnt', 2850, 1765, 310)]),
+    'window_smoke': dict(bg='BG04_Neighbor_Window_Exterior', blacksmoke=[(3500, 900, 140)],
+                       actors=[A('Shanti', 1000, 1600, clip_y=1112, shadow=False, z=0), A('Neelam', 2500, 1720, face='left', z=1)]),
+    'court_simran': dict(bg='BG02_Family_Courtyard_Day', actors=[A('Kamla Devi', 1100, 1510, face='right'), A('Riya', 1800, 1520, face='right'),
+                       A('Simran', 2600, 1530, face='left'), A('Meera', 3300, 1520, face='left')]),
+    # ===== scene 8: mela =====
+    'mela_crowd': dict(bg='BG14_Winter_Food_Mela', fog=[dict(y=1500, th=260, a=0.18)], actors=[]),         # crowd filled in below
+    'mela_riya':  dict(bg='BG14_Winter_Food_Mela', actors=[A('Riya', 1900, 1640, face='right', hold=dict(kind='paneer', fx=0.20, fy=0.47, w=0.17))]),
+    'court_kr':   dict(bg='BG02_Family_Courtyard_Day', actors=[A('Kamla Devi', 1700, 1510, face='right'), A('Riya', 2500, 1520, face='left')]),
+    'mela_meera': dict(bg='BG14_Winter_Food_Mela', wisps=(1900, 1250),
+                       actors=[A('Meera', 1850, 1620, face='right', hold=dict(kind='dabba', fx=0.17, fy=0.52, w=0.20, steam=True)),
+                               A('Shanti', 3050, 1560, face='left'), A('Neelam', 3550, 1570, face='left')]),
+    'mela_buy':   dict(bg='BG14_Winter_Food_Mela', wisps=(1900, 1250), actors=[]),                                # filled below
+    'mela_kamla': dict(bg='BG14_Winter_Food_Mela', actors=[A('Kamla Devi', 1300, 1600, face='right', hold=dict(kind='paneer', fx=0.20, fy=0.47, w=0.17)),
+                       A('Riya', 650, 1590, face='right')]),
+    # ===== scene 9 =====
+    'apology':    dict(bg='BG08_Meera_Bedroom_Night', actors=[A('Meera', 1900, 1480, face='right'), A('Kamla Devi', 2750, 1490, face='left',
+                       hold=dict(kind='dibbi', fx=0.16, fy=0.47, w=0.11))]),
+    'family':     dict(bg='BG02_Family_Courtyard_Day', actors=[A('Hariprasad', 560, 1500, face='right'), A('Kamla Devi', 1200, 1510, face='right'),
+                       A('Meera', 1850, 1520, face='left'), A('Rohan', 2500, 1530, face='left'), A('Riya', 3080, 1520, face='left'),
+                       A('Simran', 3600, 1530, face='left')]),
+    'thela':      dict(bg='BG15_Khichdi_Thela_Morning', fog=[dict(y=2100, th=240, a=0.2)], actors=[]),                         # filled below
 }
+def _mela_crowd():
+    # people at the stalls (left 0-760 and right 3000-3840) and walking the middle, each with a dish or katori
+    S_ = [X(('fla', 'Shanti'), 520, 1560, hue=200, hold='katori'), X(('sheet', 'W2', 'stand_neutral'), 900, 1500, face='right'),
+          X(('fla', 'Vikram'), 1200, 1470, hue=40), X(('sheet', 'M1', 'stand_neutral'), 380, 1660, face='right', hold='katori'),
+          X(('fla', 'Neelam'), 1600, 1430, hue=160), X(('sheet', 'W1', 'stand_neutral'), 2150, 1450, face='left'),
+          X(('fla', 'Rohan'), 2550, 1480, hue=300, face='right'), X(('fla', 'Simran'), 2850, 1600, hue=90, face='right', hold='katori'),
+          X(('sheet', 'W1N', 'stand_neutral'), 3150, 1560, face='left', hold='katori'), X(('fla', 'Kamla Devi'), 3450, 1660, hue=140, face='left'),
+          X(('sheet', 'M1', 'stand_neutral'), 3700, 1520, face='left'), X(('fla', 'Shanti'), 1850, 1700, hue=60, face='right')]
+    return S_
+SETS['mela_crowd']['actors'] = _mela_crowd()
+SETS['mela_buy']['actors'] = [A('Meera', 1850, 1620, face='right', hold=dict(kind='dabba', fx=0.17, fy=0.52, w=0.20, steam=True)),
+    A('Shanti', 2500, 1600, face='left', hold=dict(kind='katori', fx=0.18, fy=0.50, w=0.10)), A('Neelam', 3000, 1580, face='left', hold=dict(kind='katori', fx=0.18, fy=0.50, w=0.10)),
+    X(('sheet', 'W2', 'stand_neutral'), 2300, 1480, face='left', hold='katori'), X(('fla', 'Vikram'), 1250, 1560, hue=40, face='right', hold='katori'),
+    X(('sheet', 'M1', 'stand_neutral'), 2800, 1440, face='left'), X(('fla', 'Neelam'), 3450, 1500, hue=160, face='left', hold='katori'),
+    X(('sheet', 'W1', 'stand_neutral'), 800, 1500, face='right')]
+
+# ---- the thela: kadhai on the counter, Meera behind it, customers come, eat and pay ----
+THELA_T = None                                                  # filled when the plan is built (turn 75 start)
+def thela_actors(bases):
+    acts = [A('Meera', 860, 1580, face='right', clip_y=1300), dict(role='_occluder', box=(318, 1222, 1310, 1500), floor=1700, z=1700),
+            PR('kadhai_static', 530, 1310, 330, steam=True, z=1701), PR('katori_stack', 1140, 1282, 150, z=1702),
+            A('Rohan', 1500, 1660, face='left', hold=dict(kind='katori', fx=0.18, fy=0.50, w=0.10)), A('Riya', 2050, 1640, face='left', z=1640)]
+    cust = [(('sheet', 'M1', 'stand_neutral'), 0, 0), (('fla', 'Shanti'), 6.0, 200), (('sheet', 'W2', 'stand_neutral'), 11.5, 0), (('fla', 'Vikram'), 15.5, 40)]
+    for k, (src, d, hue) in enumerate([c for b in bases for c in cust]):
+        a = bases[k // len(cust)] + d; xs = 2100 + 260 * (k % 2)
+        acts.append(X(src, 0, 1700 + 15 * k, hue=hue, hold='katori', hold_from=a + 2.0,
+                      path=[(a, 4100), (a + 1.8, xs), (a + 5.0, xs), (a + 7.0, -400)], eat_at=(a + 2.4, a + 4.4)))
+        acts.append(PR('money50' if k % 2 else 'money20', 0, 0, 120, path=[(a + 4.5, xs - 60, 1420), (a + 5.2, 900, 1240)], vis=(a + 4.4, a + 5.3), z=1800))
+    return acts
 
 # ---------------- camera solver ----------------
-VIEW = {'cu': (3.0, 0.40), 'mcu': (4.3, 0.33), 'ms': (6.4, 0.27)}       # view height in head heights, head centre height in view
+VIEW = {'cu': (3.0, 0.40), 'mcu': (4.3, 0.33), 'ms': (6.4, 0.27)}
 M_EDGE = 0.05
-
 def view_rect(cam):
     cx, cy, w = cam; w = min(w, 3840.0); h = w * 9 / 16
     x0 = min(max(0.0, cx - w / 2), 3840 - w); y0 = min(max(0.0, cy - h / 2), 2160 - h)
@@ -201,10 +331,9 @@ def view_rect(cam):
 def lerp_cam(c0, c1, u): return tuple(a + (b - a) * u for a, b in zip(c0, c1))
 
 def cut_heads(cam, actors):
-    """actors whose head is partly inside the view"""
     x0, y0, x1, y1 = view_rect(cam); bad = []
     for a in actors:
-        if a['role'] == '_chulha': continue
+        if not is_person(a): continue
         h, _ = boxes(a)
         inside = h[0] >= x0 and h[2] <= x1 and h[1] >= y0 and h[3] <= y1
         outside = h[2] <= x0 or h[0] >= x1 or h[3] <= y0 or h[1] >= y1
@@ -219,11 +348,10 @@ def heads_in(cam, actors, margin):
     return True
 
 def solve(shot):
-    """camera (cx, cy, w) at start and end of the shot; every head fully in or fully out for the whole move"""
-    actors = [a for a in shot['actors'] if a['role'] != '_chulha']
+    actors = [a for a in shot['actors'] if is_person(a)]
     focus = [a for a in actors if a['role'] in shot['focus']] or actors
     kind = shot['type']
-    if kind == 'wide' or not focus:
+    if kind in ('wide', 'insert') or not focus:
         w = shot.get('w', 3840); cam0 = (shot.get('cx', 1920), shot.get('cy', 1080), w)
     else:
         hbs = [boxes(a)[0] for a in focus]; hh = max(b[3] - b[1] for b in hbs)
@@ -232,11 +360,11 @@ def solve(shot):
             nh, hy = VIEW[kind]; vh = hh * nh; w = vh * 16 / 9
             cx = (U[0] + U[2]) / 2 + (0.10 * w if facing(focus[0]) == 'right' else -0.10 * w) * (len(focus) == 1)
             cy = (U[1] + U[3]) / 2 + vh * (0.5 - hy)
-        else:                                                            # two-shot / group: all focus heads + upper bodies
+        else:
             w = max(hh * 6.2 * 16 / 9, (U[2] - U[0]) * 1.45); vh = w * 9 / 16
             cx = (U[0] + U[2]) / 2; cy = U[1] + vh * (0.5 - 0.17)
         cam0 = (cx, cy, min(w, 3840))
-    # fix partial heads: shift sideways (include or exclude), else widen
+    if kind == 'insert': return cam0, cam0
     for _ in range(40):
         bad = cut_heads(cam0, actors)
         if not bad and (kind == 'wide' or heads_in(cam0, focus, 0.02)): break
@@ -250,17 +378,18 @@ def solve(shot):
         if good: cam0 = (cam0[0] + min(good, key=abs), cam0[1], cam0[2]); continue
         if cam0[2] >= 3840: break
         cam0 = (cam0[0], cam0[1] - cam0[2] * 0.02, min(3840, cam0[2] * 1.08))
-    # camera move: gentle push (or the given move), kept only if the whole move stays clean
     mv = shot.get('move', 'push'); w0 = cam0[2]
-    cands = {'push': [0.90, 0.94, 0.97], 'pull': [1.08, 1.04], 'static': [1.0]}.get(mv, [0.94])
+    if mv.startswith('to:'):                                                # zoom out / in to another framing of the same set
+        c1 = solve(dict(shot, type=mv[3:], move='static', focus=shot.get('focus2', shot['focus'])))[0]
+        return cam0, c1
+    cands = {'push': [0.90, 0.94, 0.97], 'pull': [1.10, 1.06, 1.03], 'static': [1.0]}.get(mv, [0.94])
     if mv in ('panL', 'panR'):
         s = -1 if mv == 'panL' else 1; cands1 = [(cam0[0] + s * w0 * f, cam0[1], w0) for f in (0.08, 0.05, 0.03)]
     else:
         fx, fy = (cam0[0], cam0[1])
-        if kind != 'wide' and focus:                                   # push towards the focus faces
+        if kind != 'wide' and focus:
             hbs = [boxes(a)[0] for a in focus]; fx = sum((b[0] + b[2]) / 2 for b in hbs) / len(hbs); fy = min(b[1] for b in hbs) + 0.15 * w0 * 9 / 16
         cands1 = [(cam0[0] + (fx - cam0[0]) * (1 - z), cam0[1] + (fy - cam0[1]) * (1 - z), min(3840, w0 * z)) for z in cands]
-    if 'cam1' in shot: cands1 = [shot['cam1']] + cands1
     cam1 = cam0
     for c1 in cands1:
         if all(not cut_heads(lerp_cam(cam0, c1, u), actors) for u in np.linspace(0, 1, 13)) and (kind == 'wide' or heads_in(c1, focus, 0.0)):
@@ -268,177 +397,256 @@ def solve(shot):
     return cam0, cam1
 
 # ---------------- shot plan ----------------
-def S(set_, type_='wide', focus=(), w=1.0, **kw): return dict(set=set_, type=type_, focus=list(focus) if not isinstance(focus, str) else [focus], wt=w, **kw)
-
-def talk(set_, pattern=None, **kw):
-    """dialogue turn: framings on the speaker, cycled for long turns"""
-    return dict(talk=set_, pattern=pattern, kw=kw)
-
+def S(set_, type_='wide', focus=(), at=None, w=1.0, **kw):
+    return dict(set=set_, type=type_, focus=list(focus) if not isinstance(focus, str) else [focus], at=at, wt=w, **kw)
+def talk(set_, pattern=None, at=None, w=1.0, **kw): return dict(talk=set_, pattern=pattern, at=at, wt=w, kw=kw)
+def INS(kind, at=None, w=1.0, **kw): return S('_insert', 'insert', at=at, w=w, insert=dict(kind=kind, **kw))
 def P(i, *beats): return (i, beats)
-TADKA = {'red': (0.1, 3.9), 'gud': 5.2, 'mirch': 6.8, 'ajwain': 9.0, 'haldi': 10.4}
+GREEN = (196, 236, 186)
+COUGHS = []                                   # absolute times of Hariprasad's coughs (audio + body jerk)
+
+def tadka_events(i, base):
+    return {'red': (0.05, max(0.6, ph(i, 'gud') - base - 0.2)), 'gud': ph(i, 'gud') - base + 0.2, 'mirch': ph(i, 'gud') - base + 1.0,
+            'ajwain': ph(i, 'ajwain') - base + 0.2, 'haldi': ph(i, 'ajwain') - base + 1.2}
 
 PLAN = [
     # ===== Scene 1: hook =====
-    P(0, S('lane', w=1.2, title=True), S('chopal', 'wide', w=1.0, w_=3200), S('window', 'two', ['Shanti', 'Neelam'], w=1.0)),
+    P(0, S('sky', 'wide', w=1, title=True, c0=(2100, 1100, 3600), c1=(2000, 1000, 3200)),
+         S('village12', 'wide', at='Poora mohalla', title=True, c0=(1920, 1180, 3840), c1=(1900, 1260, 3300)),
+         S('lane', 'wide', at='Aur is ghar', c0=(1920, 1080, 3840), c1=(1800, 1040, 2600))),
     P(1, talk('window', ['mcu', 'ms'])),
     P(2, talk('window', ['ms', 'two', 'mcu'], listener='Shanti')),
-    P(3, S('kitchen', 'wide', w=1.0), S('kitchen', 'ms', 'Meera', w=1.0), S('kitchen', 'mcu', 'Meera', w=0.9, pip=dict(kind='tadka', side='left')),
-         S('kitchen', 'wide', w=0.8, move='pull'), S('kitchen', 'cu', 'Meera', w=1.1, dark=True, shake=0.55)),
-    # ===== Scene 2: flashback, Meera's maika =====
-    P(4, S('maika_village', 'wide', w=1.1, move='panR'), S('maika_fields', 'wide', w=0.7, move='panL'), S('maika_hut_empty', 'wide', w=0.9),
-         S('maika_hut_empty', 'ms', w=0.9, cx=1900, cy=1600, w_=1700)),
-    P(5, talk('maika_hut', ['two', 'ms', 'mcu*', 'two', 'ms', 'cu'], listener='Meera', pip=dict(kind='tadka', side='left', star=True))),
-    P(6, talk('maika_hut', ['ms', 'two'], listener='Maa')),
-    P(7, talk('maika_hut', ['mcu', 'two', 'cu'], listener='Meera')),
-    P(8, S('maika_hut', 'two', ['Maa', 'Meera'], w=0.6, pip=dict(kind='dibbi', side='right', close=3.0)), S('maika_road', 'wide', w=0.7, move='push'),
-         S('maika_road', 'ms', 'Meera', w=0.7)),
+    P(3, S('kitchen', 'wide'), S('kitchen', 'ms', 'Meera'), INS('kadhai', at='Uske haathon', steam=True, bg=(120, 74, 44)),
+         S('kitchen', 'mcu', 'Meera', at='Lekin ye koi'), S('kitchen', 'wide', at='Ye wohi khichdi', move='pull'),
+         S('kitchen', 'cu', 'Meera', at='Par aakhir', dark=True, shake=0.55)),
+    # ===== Scene 2: Meera's village =====
+    P(4, S('khet', 'wide', c0=(1700, 1150, 3400), c1=(2140, 1150, 3400)),
+         S('hut_empty', 'wide', at='Uske ghar mein'), S('hut_empty', 'wide', at='Tha to sirf', c0=(2330, 1550, 1900), c1=(2330, 1600, 1500)),
+         INS('masala', at='aur uski maa', bg=(130, 82, 48))),
+    P(5, S('hut', 'cu', 'Maa', w=1.0), S('hut', 'two', ['Maa', 'Meera'], w=1.2), S('hut', 'mcu', 'Maa', w=1.0),
+         S('hut_maa', 'cu', 'Maa', at='ye meri khaas', move='to:ms', w=1.4), INS('masala_bowl', at='bhuni hui', bg=(130, 82, 48)),
+         S('hut_maa', 'two', ['Maa', 'Meera'], at='Bas. Ye masala'), S('hut_maa', 'mcu', 'Maa', at='aur thand kabhi')),
+    P(6, talk('hut_maa', ['ms', 'two'], listener='Maa')),
+    P(7, talk('hut_maa', ['mcu', 'two', 'cu'], listener='Meera')),
+    P(8, INS('dibbi', bg=GREEN, close=2.2), S('arrive', 'wide', at='Apne mayke', c0=(1920, 1080, 3840), c1=(1950, 980, 1500)),
+         S('arrive', 'ms', 'Meera', at='sirf wohi')),
     # ===== Scene 3: sasural, pehli rasoi =====
-    P(9, S('court3', 'wide', w=1.0), S('court3', 'two', ['Kamla Devi', 'Riya'], w=1.0), S('riya_room', 'ms', 'Riya', w=0.9), S('meera_room', 'ms', 'Meera', w=1.0)),
+    P(9, S('court3', 'wide'), S('court3', 'two', ['Kamla Devi', 'Riya'], at='Saas Kamla'), S('riya_room', 'wide', at='Riya ke kamre', c0=(2700, 1000, 3000), c1=(2900, 1000, 2300)),
+         S('kambal', 'wide', at='Aur Meera ke kamre', c0=(2300, 1080, 3200), c1=(3120, 1010, 1100))),
     P(10, talk('court3', ['ms', 'two'], listener='Riya')),
     P(11, talk('court3', ['ms', 'mcu'])),
     P(12, talk('court3', ['two', 'mcu'], listener='Riya')),
-    P(13, S('kitchen', 'wide', w=0.8), S('kitchen', 'mcu', 'Meera', w=1.0, pip=dict(kind='tadka', side='left'))),
-    P(14, S('dining_men', 'wide', w=0.5), talk('dining_men', ['ms'])),
-    P(15, talk('dining_men', ['two'], listener='Vikram')),
-    P(16, talk('dining_men', ['mcu', 'ms'])),
-    P(17, talk('dining_women', ['ms', 'two', 'mcu'], listener='Meera')),
-    P(18, talk('dining_women', ['ms', 'mcu'])),
-    P(19, S('meera_room', 'ms', 'Meera', w=0.8, pip=dict(kind='dibbi', side='right', close=2.0)), S('dining_hari', 'ms', 'Hariprasad', w=1.0),
-          S('dining_hari', 'cu', 'Hariprasad', w=1.0)),
+    P(13, S('kitchen', 'ms', 'Meera'), INS('tadka', at='Wahi secret', bg=(120, 74, 44), events={'red': (0.1, 1.5), 'gud': 1.8, 'mirch': 2.4, 'ajwain': 3.0, 'haldi': 3.6})),
+    P(14, S('dine_men', 'wide', w=0.6), talk('dine_men', ['ms'])),
+    P(15, talk('dine_men', ['two'], listener='Vikram')),
+    P(16, talk('dine_men', ['mcu', 'ms'])),
+    P(17, S('dine_all', 'wide', w=0.7), talk('dine_all', ['ms', 'two', 'mcu'], listener='Riya')),
+    P(18, talk('dine_all', ['ms', 'two'], listener='Meera')),
+    P(19, S('dine_all', 'ms', 'Meera'), INS('dibbi', at='Usne apni dibbi', bg=GREEN, close=1.2),
+          S('dine_all', 'ms', 'Hariprasad', at='Lekin sasur', acts={'Hariprasad': dict(eat=False)}, plates={0: 'plate_empty'}),
+          S('dine_all', 'cu', 'Hariprasad', at='Aur unki aankhon', acts={'Hariprasad': dict(eat=False)}, plates={0: 'plate_empty'})),
     # ===== Scene 4: ration split, lock =====
-    P(20, S('lane', 'wide', w=0.8, move='panR', w_=3300), S('court_ration', 'ms', 'Kamla Devi', w=0.8)),
-    P(21, talk('court_ration', ['wide', 'ms', 'two', 'mcu'], listener='Riya')),
+    P(20, S('village12', 'wide', c0=(1700, 1250, 3300), c1=(2200, 1250, 3300)), S('riya_room', 'ms', 'Riya', at='Bijli ka bill'),
+          S('court_ration', 'ms', 'Kamla Devi', at='Aur Kamla Devi')),
+    P(21, talk('court_ration', ['wide', 'ms', 'two'], listener='Riya'),
+          S('court_ration', 'two', ['Kamla Devi', 'Meera'], at='Aur Meera ko', faces={'Kamla Devi': 'left'}),
+          S('court_ration', 'mcu', 'Kamla Devi', at='Gareeb ghar', faces={'Kamla Devi': 'left'})),
     P(22, talk('court_ration', ['mcu'])),
     P(23, talk('court_ration', ['mcu', 'ms'], shake=0.5)),
     P(24, talk('chopal_pair', ['two', 'ms'], listener='Neelam')),
     P(25, talk('chopal_pair', ['ms', 'two'], listener='Shanti')),
-    P(26, S('corridor', 'wide', w=0.8, cx=2900, cy=1150, w_=2300), S('room_night', 'ms', 'Meera', w=1.0)),
-    P(27, talk('sick', ['ms'], shake=0.25)),
-    P(28, talk('room_night', ['ms', 'mcu', 'cu'])),
+    P(26, S('bed_night', 'wide', c0=(2300, 950, 2600), c1=(2350, 900, 2000)), S('bed_night', 'ms', 'Meera', w=0.6),
+          S('sick_night', 'ms', 'Hariprasad', at='Bahar thand', cough=[0.4, 2.2])),
+    P(27, talk('sick_night', ['ms', 'mcu'], cough=[0.05])),
+    P(28, talk('bed_night', ['ms', 'mcu', 'cu'])),
     # ===== Scene 5: midnight khichdi =====
-    P(29, S('corridor', 'wide', w=0.8, move='panL'), S('room_night', 'mcu', 'Meera', w=0.8, pip=dict(kind='dibbi', side='right', lid=0.0)),
-          S('backyard', 'wide', w=1.2)),
-    P(30, talk('backyard', ['ms', 'mcu'])),
-    P(31, talk('riya_night', ['ms', 'mcu'])),
-    P(32, talk('corridor_pair', ['two'], listener='Riya')),
-    P(33, talk('corridor_pair', ['ms', 'two'], listener='Kamla Devi')),
-    P(34, talk('backyard_conf', ['ms', 'two'], listener='Meera')),
-    P(35, talk('backyard_conf', ['ms', 'mcu', 'two'], listener='Kamla Devi')),
-    P(36, talk('sick', ['ms', 'mcu'])),
-    P(37, talk('backyard_conf', ['mcu', 'two'], listener='Meera', shake=0.4)),
-    P(38, S('backyard', 'mcu', 'Meera', w=1.0), S('backyard', 'ms', 'Meera', w=1.0, pip=dict(kind='dibbi', side='right', lid=1.0))),
+    P(29, S('kamla_sleep', 'wide', c0=(1300, 950, 2700), c1=(1150, 1000, 2200), zzz=True), S('bed_night', 'ms', 'Meera', at='Meera ne apni'),
+          INS('dibbi', at='dibbi nikali', bg=GREEN, open_=1.0, w=0.8), S('yard', 'wide', at='Usne angithi'), S('yard', 'ms', 'Meera', at='aangan ke kone')),
+    P(30, S('yard', 'ms', 'Meera'), INS('tadka', at='Adrak laal', bg=(120, 74, 44), ev_turn=30), S('yard', 'mcu', 'Meera', at='Bas, khichdi')),
+    P(31, S('riya_wake', 'wide', c0=(1500, 1000, 3000), c1=(1450, 1000, 2600), acts={'Kamla Devi': dict(sleep=True)}),
+          talk('riya_wake', ['ms'], at='Mummy ji', acts={'Kamla Devi': dict(sleep=True)})),
+    P(32, talk('riya_wake', ['two', 'ms'], listener='Riya', focus_override=['Kamla Devi', 'Riya'])),
+    P(33, talk('riya_wake', ['ms', 'two'], listener='Kamla Devi')),
+    P(34, S('yard_conf', 'wide', w=0.5), talk('yard_conf', ['ms', 'two'], listener='Meera')),
+    P(35, talk('yard_conf', ['two', 'mcu', 'ms'], listener='Kamla Devi')),
+    P(36, talk('yard_hari', ['ms', 'mcu'], cough=[0.05, 3.0])),
+    P(37, S('yard_hari', 'ms', 'Kamla Devi', shake=0.4), S('yard_hari', 'cu', 'Kamla Devi', at='Kal se tum'),
+          S('yard_hari', 'cu', 'Meera', at='Khana Riya', acts={'Meera': dict(worried=True, tears=True, freeze=0)})),
+    P(38, S('yard_hari', 'cu', 'Meera', acts={'Meera': dict(worried=True, tears=True, freeze=0)}),
+          INS('dibbi', at='Lekin usne', bg=GREEN, lid=1.0), S('yard_hari', 'ms', 'Meera', at='Secret abhi', acts={'Meera': dict(hold=dict(kind='dibbi', fx=0.16, fy=0.47, w=0.11))})),
     # ===== Scene 6: crisis =====
-    P(39, S('lane', 'wide', w=0.7), S('thela_empty', 'wide', w=1.2), S('thela_empty', 'ms', 'Rohan', w=1.2), S('riya_room', 'ms', 'Riya', w=1.6),
-          S('sick_day', 'ms', 'Hariprasad', w=1.6), S('sick_day', 'mcu', 'Hariprasad', w=1.0)),
-    P(40, S('dining6', 'wide', w=0.4), talk('dining6', ['ms'])),
-    P(41, talk('dining6', ['ms', 'mcu'])),
+    P(39, S('village12', 'wide', c0=(2300, 1250, 3300), c1=(1700, 1250, 3300)), S('thela_empty', 'wide', at='Pehli'), S('thela_empty', 'ms', 'Rohan', at='woh thele pe'),
+          S('riya_room', 'ms', 'Riya', at='Dusri'), S('riya_room', 'wide', at='Riya ke heater', c0=(2900, 1000, 2600), c1=(3200, 1050, 1800)),
+          S('sick_day', 'ms', 'Hariprasad', at='Teesri', cough=[0.3, 2.0]), S('sick_doc', 'two', ['Doctor', 'Hariprasad'], at='doctor ne kaha'),
+          S('sick_doc', 'ms', 'Doctor', at='unhe thand')),
+    P(40, S('dining6', 'wide', w=0.5), talk('dining6', ['ms'])),
+    P(41, talk('dining6_r', ['ms', 'two'], listener='Rohan')),
     P(42, talk('dining6', ['mcu'])),
     P(43, talk('dining6', ['ms', 'mcu'])),
     P(44, talk('dining6', ['mcu', 'ms'])),
     P(45, talk('dining6', ['two', 'mcu'], listener='Simran', shake=0.4)),
     P(46, talk('riya_phone', ['ms', 'two'], listener='Kamla Devi')),
-    P(47, S('lane', 'wide', w=1.0, move='panL'), S('riya_phone', 'two', ['Riya', 'Kamla Devi'], w=0.8), S('sick_day', 'mcu', 'Hariprasad', w=1.0, shake=0.15),
-          S('corridor', 'wide', w=0.9, cx=2900, cy=1150, w_=2300), S('room_night', 'mcu', 'Meera', w=1.0)),
+    P(47, S('riya_phone', 'two', ['Riya', 'Kamla Devi']), S('riya_phone', 'ms', 'Riya', at='Delivery wale'), S('lane', 'wide', at='thand aur kohre'),
+          S('sick_day', 'ms', 'Hariprasad', at='Aur ghar mein', cough=[0.5]), S('riya_phone', 'ms', 'Kamla Devi', at='Riya ka mehenga'),
+          S('bed_day', 'ms', 'Meera', at='Aur Meera')),
     # ===== Scene 7: Riya steals the dibbi =====
-    P(48, S('room_theft', 'wide', w=1.0), S('room_theft', 'ms', 'Riya', w=1.0, pip=dict(kind='dibbi', side='left', lid=1.0))),
+    P(48, S('theft', 'wide', c0=(1900, 1000, 3000), c1=(1700, 1000, 2500)), S('theft', 'ms', 'Riya', at='Usne socha')),
     P(49, talk('kitchen_night', ['ms', 'mcu'])),
-    P(50, S('kitchen_night', 'wide', w=1.0), S('kitchen_night', 'ms', 'Riya', w=1.0), S('kitchen_night', 'wide', w=1.0, move='pull', fx_smoke=2.5)),
-    P(51, talk('dining_taste', ['ms', 'two'], listener='Riya')),
-    P(52, talk('dining_taste', ['mcu'])),
+    P(50, S('riya_cook', 'wide', c0=(2300, 1350, 2600), c1=(2300, 1400, 2200)), S('riya_cook', 'ms', 'Riya', at='Par usne'),
+          INS('tadka', at='Gud ki jagah', bg=(70, 48, 36), events={'red': (0.1, 0.3), 'gud': 0.8, 'mirch': 1.5, 'ajwain': 2.6, 'haldi': 3.2}),
+          INS('kadhai_burnt', at='Khichdi kadwi', bg=(70, 48, 36), blacksmoke=True), S('riya_cook_smoke', 'wide', at='Poora ghar', move='pull')),
+    P(51, talk('dine_taste', ['ms', 'two'], listener='Riya')),
+    P(52, talk('dine_taste', ['mcu'])),
     P(53, talk('window_smoke', ['mcu', 'two'], listener='Neelam')),
     P(54, talk('window_smoke', ['ms', 'mcu'])),
-    P(55, S('court_simran', 'wide', w=1.0)),
+    P(55, S('court_simran', 'wide')),
     P(56, talk('court_simran', ['ms', 'two', 'mcu', 'ms', 'two', 'cu'], listener='Kamla Devi')),
     # ===== Scene 8: winter mela =====
-    P(57, S('mela', 'wide', w=1.0, move='panR'), S('mela', 'two', ['Shanti', 'Neelam'], w=0.8), S('court_kr', 'two', ['Kamla Devi', 'Riya'], w=1.0)),
+    P(57, S('mela_crowd', 'wide', c0=(1300, 1080, 2600), c1=(2540, 1080, 2600), w=1.6), S('mela_crowd', 'wide', at='Mohalle ki', c0=(3000, 1150, 2000), c1=(3100, 1150, 1800)),
+          S('court_kr', 'two', ['Kamla Devi', 'Riya'], at='Kamla Devi ne')),
     P(58, talk('court_kr', ['ms'])),
     P(59, talk('court_kr', ['ms'])),
-    P(60, S('mela', 'ms', 'Riya', w=1.2), S('mela_meera', 'wide', w=1.0), S('mela_meera', 'ms', 'Meera', w=1.0)),
+    P(60, S('mela_riya', 'ms', 'Riya'), S('mela_crowd', 'wide', at='Kisi ne', c0=(1920, 1080, 3840), c1=(1920, 1100, 3400)),
+          S('mela_meera', 'wide', at='Tabhi ek'), S('mela_meera', 'ms', 'Meera', at='Meera chhup')),
     P(61, talk('mela_meera', ['ms', 'two'], listener='Meera')),
     P(62, talk('mela_meera', ['ms', 'mcu'])),
-    P(63, S('mela_meera', 'wide', w=1.0), S('mela_meera', 'two', ['Meera', 'Shanti'], w=1.0, pip=dict(kind='thali', side='left')),
-          S('mela_meera', 'mcu', 'Meera', w=1.0)),
-    P(64, talk('mela_meera', ['mcu'])),
-    P(65, talk('mela_meera', ['ms', 'two'], listener='Meera')),
-    P(66, S('mela_kamla', 'ms', 'Kamla Devi', w=1.0), S('mela_kamla', 'mcu', 'Kamla Devi', w=1.0, pip=dict(kind='kadhai', side='right'))),
+    P(63, S('mela_buy', 'wide', c0=(2300, 1080, 3000), c1=(2200, 1050, 2600)), INS('money', at='Kisi ne 20', bg=(120, 74, 44)),
+          S('mela_buy', 'ms', 'Meera', at='Shaam tak'), S('mela_buy', 'wide', at='Aur logon')),
+    P(64, talk('mela_buy', ['mcu'])),
+    P(65, talk('mela_buy', ['ms', 'two'], listener='Meera')),
+    P(66, S('mela_kamla', 'ms', 'Kamla Devi'), S('mela_kamla', 'mcu', 'Kamla Devi', at='Uske haath'), INS('kadhai_empty', at='Meera ki khaali', bg=(120, 74, 44))),
     # ===== Scene 9: apology, the thela =====
-    P(67, S('room_apology', 'wide', w=1.0), S('room_apology', 'ms', 'Kamla Devi', w=1.0, pip=dict(kind='dibbi', side='left', lid=1.0))),
-    P(68, talk('room_apology', ['ms', 'two', 'mcu', 'two'], listener='Meera')),
-    P(69, talk('room_apology', ['mcu'])),
-    P(70, S('family', 'wide', w=0.25), talk('family', ['ms', 'two', 'mcu'], listener='Meera')),
+    P(67, S('apology', 'wide', c0=(2300, 1000, 3000), c1=(2350, 1000, 2400)), INS('dibbi', at='Uske haath', bg=GREEN, lid=1.0)),
+    P(68, talk('apology', ['ms', 'two', 'mcu', 'two'], listener='Meera')),
+    P(69, talk('apology', ['mcu'])),
+    P(70, S('family', 'wide', w=0.3), talk('family', ['ms', 'two', 'mcu'], listener='Meera')),
     P(71, talk('family', ['mcu'])),
     P(72, talk('family', ['ms', 'two', 'mcu'], listener='Meera')),
     P(73, talk('family', ['ms', 'mcu'])),
     P(74, talk('family', ['ms', 'wide'])),
-    P(75, S('thela', 'wide', w=1.0), S('thela', 'ms', 'Meera', w=1.0), S('thela', 'two', ['Rohan', 'Riya'], w=1.0), S('thela', 'two', ['Meera', 'Rohan'], w=1.0)),
+    P(75, S('thela', 'wide', c0=(1700, 1150, 3000), c1=(1600, 1150, 2700)), S('thela', 'ms', 'Meera', at='Dusri'),
+          S('thela', 'wide', at='Bijli ka bill', c0=(1500, 1150, 3000), c1=(1650, 1150, 3000)), S('thela', 'two', ['Rohan', 'Meera'], at='Rohan ko'),
+          S('thela', 'two', ['Riya', 'Meera'], at='Aur Riya')),
     # ===== Scene 10: moral =====
-    P(76, S('lane_pair', 'wide', w=1.0), S('kitchen', 'ms', 'Meera', w=1.0), S('riya_room', 'ms', 'Riya', w=0.8), S('backyard', 'wide', w=0.9),
-          S('family', 'wide', w=1.2)),
-    P(77, S('thela', 'wide', w=1.0), S('thela', 'ms', 'Meera', w=1.0, endcard=True)),
+    P(76, S('village12', 'wide', c0=(1920, 1180, 3840), c1=(1900, 1250, 3300)), S('yard', 'wide', at='Kami to'), S('riya_room', 'ms', 'Riya', at='Thand har'),
+          S('yard', 'ms', 'Meera', at='kisi ghar mein sigdi'), S('family', 'wide', at='Lekin jo ghar')),
+    P(77, S('thela', 'wide', c0=(1700, 1150, 3000), c1=(1600, 1150, 2700)), S('thela', 'ms', 'Meera', at='Comment', endcard=True)),
 ]
 
 def turn_windows():
-    """each turn owns the time from just before its first word to just before the next turn"""
     st = [max(0.0, t['t0'] - 0.12) for t in TJ]; st[0] = 0.0
     return [(st[i], st[i + 1] if i + 1 < len(st) else TOTAL) for i in range(len(TJ))]
+
+def resolve_beats(i, beats, a, b):
+    """start time of every beat: phrase anchors are fixed, the others share the time between anchors by weight"""
+    st = [None] * len(beats)
+    for k, bt in enumerate(beats):
+        if k == 0: st[k] = a
+        elif isinstance(bt.get('at'), str): st[k] = max(a + 0.4, min(b - 0.4, ph(i, bt['at'])))
+        elif isinstance(bt.get('at'), (int, float)): st[k] = a + bt['at']
+    fixed = [k for k in range(len(beats)) if st[k] is not None] + [len(beats)]; st.append(b)
+    for f0, f1 in zip(fixed, fixed[1:]):
+        t0, t1 = st[f0], st[f1]; ws = [beats[k]['wt'] for k in range(f0, f1)]; tot = sum(ws); t = t0
+        for k, wv in zip(range(f0, f1), ws): st[k] = t; t += (t1 - t0) * wv / tot
+    return [(st[k], st[k + 1]) for k in range(len(beats))]
 
 def build_shots():
     win = turn_windows(); shots = []
     for i, beats in PLAN:
-        a, b = win[i]; who = TJ[i]['who']
-        specs = []
-        for bt in beats:
+        a, b = win[i]; who = TJ[i]['who']; specs = []
+        for (s0, s1), bt in zip(resolve_beats(i, beats, a, b), beats):
             if 'talk' in bt:
-                pat = bt['pattern'] or ['ms']; kw = bt['kw']; dur = b - a - sum(s['wt'] for s in specs if 'abs' in s)
+                pat = bt['pattern'] or ['ms']; kw = bt['kw']; dur = s1 - s0
                 n = max(1, min(len(pat), int(round(dur / 5.0)))) if len(pat) > 1 else 1
                 for k in range(n):
-                    typ = pat[k % len(pat)]; star = typ.endswith('*'); typ = typ.rstrip('*')
-                    foc = [who] + ([kw['listener']] if typ == 'two' and kw.get('listener') else [])
-                    sp = dict(set=bt['talk'], type=typ, focus=foc, wt=1.0)
+                    typ = pat[k % len(pat)]
+                    foc = kw.get('focus_override') or ([who] + ([kw['listener']] if typ == 'two' and kw.get('listener') else []))
+                    sp = dict(set=bt['talk'], type=typ, focus=foc, t0=s0 + dur * k / n, t1=s0 + dur * (k + 1) / n)
+                    for key in ('acts', 'faces'):
+                        if key in kw: sp[key] = kw[key]
                     if kw.get('shake') and k == 0: sp['shake'] = kw['shake']
-                    if star and kw.get('pip'): sp['pip'] = dict(kw['pip'])
+                    if kw.get('cough') and k == 0: sp['cough'] = kw['cough']
                     specs.append(sp)
-            else: specs.append(dict(bt))
-        # a short wide in front of a talk() turn gets a fixed duration
-        tot = sum(s['wt'] for s in specs); t = a
-        for k, sp in enumerate(specs):
-            d = (b - a) * sp['wt'] / tot; t1 = b if k == len(specs) - 1 else t + d
-            sh = dict(SETS[sp['set']]); sh.update(t0=t, t1=t1, type=sp['type'], focus=sp['focus'], turn=i, who=who, setname=sp['set'])
-            sh['actors'] = [dict(x) for x in SETS[sp['set']].get('actors', [])]
-            for key in ('move', 'cx', 'cy', 'title', 'endcard', 'pip', 'dark', 'shake', 'fx_smoke'):
+            else: specs.append(dict(bt, t0=s0, t1=s1))
+        for sp in specs:
+            sh = copy.deepcopy(SETS[sp['set']]) if sp['set'] != '_insert' else dict(bg=shots[-1]['bg'] if shots else 'sky_jungal')
+            sh.update(t0=sp['t0'], t1=sp['t1'], type=sp['type'], focus=sp['focus'], turn=i, who=who, setname=sp['set'])
+            if sp['set'] == 'thela': sh['actors'] = thela_actors([win[75][0] + 1.0, win[75][0] + 23.0, win[77][0] + 0.5])
+            sh.setdefault('actors', [])
+            for key in ('move', 'cx', 'cy', 'title', 'endcard', 'dark', 'shake', 'insert', 'c0', 'c1', 'zzz', 'cough', 'blacksmoke'):
                 if key in sp: sh[key] = sp[key]
-            if 'w_' in sp: sh['w'] = sp['w_']
-            shots.append(sh); t = t1
+            hz = HZ.get(sh['bg'].split('@')[0], 700)
+            for a in sh['actors']:
+                if 'H' not in a:
+                    depth = a.get('depth', a['floor'])
+                    f = ROLE_H.get(a['role'], 1.0) if is_person(a) else a.get('hf', 0.98)
+                    a['H'] = f * (depth - hz) / 0.92
+                if is_person(a):
+                    a.update(sp.get('acts', {}).get(a['role'], {}))
+                    if a['role'] in sp.get('faces', {}): a['face'] = sp['faces'][a['role']]
+            for k, kind in sp.get('plates', {}).items():
+                [p for p in sh['actors'] if p['role'] == '_prop'][k]['kind'] = kind
+            if 'cough' in sh: COUGHS.extend(sh['t0'] + c for c in sh['cough'])
+            shots.append(sh)
     for sh in shots:
-        sh['cam0'], sh['cam1'] = solve(sh)
+        if 'c0' in sh: sh['cam0'] = sh['c0']; sh['cam1'] = sh.get('c1', sh['c0'])
+        else: sh['cam0'], sh['cam1'] = solve(sh)
         if sh.get('shake'): sh['shake'] = (sh['t0'] + 0.15, sh['t0'] + 0.15 + sh['shake'], 8)
         if sh.get('dark'): sh['dark'] = (sh['t0'] + 0.3, 0.42)
+        ins = sh.get('insert')
+        if ins and ins['kind'] == 'tadka' and 'ev_turn' in ins: ins['events'] = tadka_events(ins['ev_turn'], sh['t0'])
     return shots
 
 SHOTS = build_shots()
+TITLE_END = max(s['t1'] for s in SHOTS if s.get('title'))
 SCENE_START = [min(i for i, t in enumerate(TJ) if t['scene'] == s) for s in sorted({t['scene'] for t in TJ})]
 WIN = turn_windows()
 FADES = [(0.0, 0.5, 'in'), (TOTAL - 1.5, TOTAL, 'out')]
 for i in SCENE_START[1:]:
     c = WIN[i][0]; FADES += [(c - 0.35, c, 'out'), (c, c + 0.4, 'in')]
+# the doctor speaks the narrator's line "Babuji ko garam, halka khana chahiye ..."
+TURNS['Doctor'] = [[ph(39, 'doctor ne kaha') + 0.6, TJ[39]['t1']]]
 
 cfg = types.ModuleType('kfull'); cfg.AUDIO = VO; cfg.T0, cfg.T1 = 0.0, TOTAL; cfg.PARTS = FLA; cfg.BGS = STORY_BGS
 cfg.TURNS = TURNS; cfg.SHOTS = SHOTS; cfg.FADES = FADES
 
 def actor_state(story, a, f, t):
-    role = a['role']; c = CAST[role]; idle, talk_ = c[a['mode']]
+    role = a['role']; c = CAST[role]; idle, talk_ = poses_of(a)
+    if a['mode'] == 'lie': talk_ = None
     pose, pf = idle, None
     for s, e in TURNS.get(role, []):
         if talk_ and s - 0.15 <= t < e + 0.25:
             n = MET[f"{c['rig']}|{talk_}"]['frames']; pose, pf = talk_, int((t - (s - 0.15)) * FPS) % n; break
     if pf is None: pf = (f + zlib.crc32(role.encode()) % 50) % MET[f"{c['rig']}|{idle}"]['frames']
+    if 'freeze' in a: pose, pf = idle, a['freeze']
+    if a['mode'] == 'lie': pf = 0
     seq = story.mouths.get(role); mouth = mouth_key(seq, f) if seq else 0
     b = blink_state(f, zlib.crc32(role.encode()) % 57); eye = 'closed' if b == 'closed' else ('half' if b in ('lid45', 'lid80') else 'open')
+    if a.get('sleep'): eye, mouth = 'closed', 0
     return c['rig'], pose, pf, mouth, eye
+
+def recolor(im, deg):
+    """rotate the hue of clothes (saturated, non-skin pixels) so an extra does not look like a cast member"""
+    if not deg: return im
+    hsv = np.array(im.convert('RGB').convert('HSV')).astype(np.int16); h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    skin = ((h < 40) | (h > 240)) & (s > 25) & (v > 60)          # skin, lips, blush, also in shadow
+    m = (~skin) & (s > 45)
+    al = np.asarray(im.getchannel('A')); ys = np.where(al.max(1) > 0)[0]
+    if len(ys): m[:ys[0] + int(0.20 * (ys[-1] - ys[0]))] = False   # never touch the head (face, hair, bindi)
+    h[m] = (h[m] + int(deg / 360 * 255)) % 256
+    out = Image.fromarray(hsv.clip(0, 255).astype(np.uint8), 'HSV').convert('RGBA'); out.putalpha(im.getchannel('A')); return out
+
+def white_coat(im):
+    """Rohan's blue kurta -> a doctor's white coat"""
+    a = np.asarray(im.convert('RGBA'), np.float32).copy(); hsv = np.array(im.convert('RGB').convert('HSV')).astype(np.float32)
+    m = (hsv[..., 0] > 120) & (hsv[..., 0] < 180) & (hsv[..., 1] > 60) & (a[..., 3] > 0)
+    v = hsv[..., 2][m] / 255; g = 150 + 105 * np.clip(v * 1.15, 0, 1)
+    a[m, 0] = g; a[m, 1] = g + 2; a[m, 2] = g + 6
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
 
 class Full(Story):
     def __init__(self):
-        super().__init__(cfg); self.cache = {}
+        super().__init__(cfg); self.cache = {}; self._fog = None
 
     @staticmethod
     def _paste(canvas, spr, ox0, oy0):
@@ -449,30 +657,62 @@ class Full(Story):
 
     @functools.lru_cache(maxsize=6)
     def bg(self, name):
-        base, _, grade = name.partition('@')
-        p = os.path.join(DRIVE_BGS, base + '.jpg')
-        im = Image.open(p if os.path.exists(p) else os.path.join(STORY_BGS, base + '.webp')).convert('RGB')
+        p = os.path.join(DRIVE_BGS, name + '.jpg')
+        im = Image.open(p if os.path.exists(p) else os.path.join(STORY_BGS, name + '.webp')).convert('RGB')
         if im.size != (3840, 2160):
             im = im.resize((3840, 2160), Image.LANCZOS)
             if os.path.exists(p): im = im.filter(ImageFilter.UnsharpMask(radius=3, percent=60, threshold=2))
-        if grade == 'winter':      # summer plates -> winter morning: cooler, less saturated, hazy
-            im = ImageEnhance.Color(im).enhance(0.72); a = np.asarray(im, np.float32)
-            a = a * np.array([0.93, 0.98, 1.06]) + 18; yy = np.linspace(1, 0, a.shape[0])[:, None, None]
-            a = a * (1 - 0.18 * yy) + 225 * 0.18 * yy; im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
-        elif grade == 'warm':      # golden memory light
-            im = ImageEnhance.Color(im).enhance(0.9); a = np.asarray(im, np.float32) * np.array([1.04, 0.98, 0.86]) + np.array([12, 6, 0])
-            im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
         return im
+
+    def flashback(self, img): return img          # original colours everywhere
 
     def needed_states(self, frames):
         out = set()
         for f in frames:
             t = f / FPS
             for a in self.shot_at(t).get('actors', []):
-                if a['role'] != '_chulha': out.add(actor_state(self, a, f, t))
+                if a['role'] == '_extra' and a['src'][0] == 'fla':
+                    c = CAST[a['src'][1]]; out.add((c['rig'], c['stand'][0], 0, 0, 'open'))
+                if not is_person(a): continue
+                st = actor_state(self, a, f, t); out.add(st)
+                if a.get('worried') or a.get('tears'):
+                    out.add(st[:3] + (0, 'open')); out.add(st[:3] + (0, 'closed'))
         return sorted(out)
 
-    # ---- the mud chulha (bitmaps from the Meera rig) with fire, a kadhai and steam ----
+    # ---------------- effects ----------------
+    def add_fog(self, canvas, t, x0, y0, Z):
+        """clouds sailing in the sky, then soft fog bands that drift in world space (not a whitening of the plate)"""
+        shot = self._shot
+        cl = shot.get('clouds')
+        if cl:
+            r = np.random.default_rng(cl['seed'])
+            for k in range(cl['n']):
+                w = r.uniform(520, 1150); wx = (r.uniform(-400, 4200) + t * r.uniform(8, 22)) % 4600 - 400; wy = r.uniform(90, cl['ymax'])
+                im = props2.cloud(int(w * Z / 8) * 8 + 8, k % 6 + cl['seed'])
+                if cl.get('a', 1) < 1: im = im.copy(); im.putalpha(im.getchannel('A').point(lambda v, a_=cl['a']: int(v * a_)))
+                self._paste(canvas, im, int((wx - x0) * Z - im.width / 2), int((wy - y0) * Z - im.height / 2))
+        if self._fog is None:
+            rng = np.random.default_rng(5); n = rng.random((60, 240)).astype(np.float32)
+            n = np.array(Image.fromarray((n * 255).astype(np.uint8)).resize((1920, 540), Image.BICUBIC).filter(ImageFilter.GaussianBlur(18)), np.float32) / 255
+            n = np.clip((n - 0.30) * 2.4, 0, 1); self._fog = np.hstack([n, n])       # world grid: 1 cell = 4 world px, 7680 wide
+        for layer, band in enumerate(shot.get('fog', [])):
+            drift = (t * (26 + 14 * layer) + 900 * layer) % 3840
+            fx0 = (x0 + drift) / 4; fy0 = y0 / 4; fw = (OW / Z) / 4; fh = (OH / Z) / 4
+            crop = Image.fromarray((self._fog * 255).astype(np.uint8)).resize((OW // 4, OH // 4), Image.BILINEAR, box=(fx0, fy0, fx0 + fw, fy0 + fh))
+            n = np.array(crop.resize((OW, OH), Image.BILINEAR), np.float32) / 255
+            yw = y0 + (np.arange(OH) + 0.5) / Z; bandk = np.exp(-((yw - band['y']) / band['th']) ** 2)[:, None]
+            al = (n * 0.75 + 0.25) * bandk * band['a']
+            lay = np.dstack([np.full((OH, OW), 236, np.uint8), np.full((OH, OW), 240, np.uint8), np.full((OH, OW), 246, np.uint8), (al * 255).astype(np.uint8)])
+            canvas.alpha_composite(Image.fromarray(lay, 'RGBA'))
+        return canvas
+
+    def black_smoke(self, canvas, t, srcs, x0, y0, Z):
+        lay = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); lay = self.add_steam(lay, t, srcs, x0, y0, Z)
+        r, g, b, al = lay.split()
+        grey = Image.merge('RGBA', (r.point(lambda v: v * 0.30), g.point(lambda v: v * 0.28), b.point(lambda v: v * 0.27), al.point(lambda v: min(255, v * 2.6))))
+        canvas.alpha_composite(grey); return canvas
+
+    # ---------------- the mud chulha (bitmaps from the Meera rig) with fire, a kadhai and steam ----------------
     @functools.lru_cache(maxsize=8)
     def chulha_img(self, w):
         ch = Image.open(os.path.join(BITMAPS, 'village_lady_2', 'M_17_1780993559_dat.png')).convert('RGBA')
@@ -489,71 +729,303 @@ class Full(Story):
         sh = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
         ImageDraw.Draw(sh).ellipse([L + im.width * 0.1, T + chh * 0.88, L + im.width * 0.9, T + chh * 1.08], fill=(30, 15, 5, 110))
         canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(max(3, 14 * Z))))
-        canvas = self.add_flame(canvas, t + 0.2, (a['x'], a['floor'] - a['w'] * 0.50, a['w'] * 0.40), x0, y0, Z)       # top opening
+        canvas = self.add_flame(canvas, t + 0.2, (a['x'], a['floor'] - a['w'] * 0.50, a['w'] * 0.40), x0, y0, Z)
         self._paste(canvas, im, int(round(L)), int(round(T)))
         mx = (a['x'] - x0) * Z; my = (a['floor'] - y0) * Z
-        # glowing mouth, logs, then a big flame licking out of the mouth
         gl = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); gr = a['w'] * 0.2 * Z; fl = 0.8 + 0.2 * math.sin(t * 9.1)
         ImageDraw.Draw(gl).ellipse([mx - gr, my - gr * 1.6, mx + gr, my], fill=(255, 120, 30, int(200 * fl)))
         canvas.alpha_composite(gl.filter(ImageFilter.GaussianBlur(max(2, gr * 0.35))))
         self._paste(canvas, logs, int(round(mx - logs.width * 0.45)), int(round(my - logs.height * 0.7)))
         canvas = self.add_flame(canvas, t, (a['x'] + a['w'] * 0.02, a['floor'] - a['w'] * 0.04, a['w'] * 0.34), x0, y0, Z)
-        kw = max(8, int(round(a['w'] * 0.78 * Z / 4)) * 4); k = self.prop_img('kadhai_static', kw)[0]
+        kw = max(8, int(round(a['w'] * 0.78 * Z / 4)) * 4)
+        k = props2.kadhai_burnt(kw) if a.get('burnt') else self.prop_img('kadhai_static', kw)[0]
         self._paste(canvas, k, int(round(mx - k.width / 2)), int(round((a['floor'] - a['w'] * 0.58 - y0) * Z - k.height * 0.55)))
-        canvas = self.add_steam(canvas, t, [(a['x'], a['floor'] - a['w'] * 0.75, a['w'] * 0.2)], x0, y0, Z)
+        if a.get('burnt'): canvas = self.black_smoke(canvas, t, [(a['x'], a['floor'] - a['w'] * 0.75, a['w'] * 0.2)], x0, y0, Z)
+        else: canvas = self.add_steam(canvas, t, [(a['x'], a['floor'] - a['w'] * 0.75, a['w'] * 0.2)], x0, y0, Z)
         return canvas
 
+    # ---------------- props ----------------
+    def prop_image(self, kind, pw):
+        pw = max(8, int(pw / 4) * 4)
+        if kind in ('plate', 'plate_burnt', 'plate_empty'): return props2.plate(pw, {'plate': 'khichdi', 'plate_burnt': 'burnt', 'plate_empty': 'empty'}[kind])
+        if kind == 'katori': return props2.katori(pw)
+        if kind == 'katori_stack':
+            k = props2.katori(pw); out = Image.new('RGBA', (k.width, int(k.height * 1.9)), (0, 0, 0, 0))
+            for j in range(3): out.alpha_composite(props2.katori(pw, full=False), (0, int(out.height - k.height - j * k.height * 0.42)))
+            return out
+        if kind == 'masala_bowl': return props2.masala_bowl(pw)
+        if kind == 'dabba': return props2.dabba(pw)
+        if kind == 'paneer': return props2.paneer_bowl(pw)
+        if kind.startswith('money'): return props2.money(pw, int(kind[5:]))
+        if kind == 'dibbi': return props.dibbi(pw, 1.0)
+        if kind == 'kadhai_static': return props.kadhai(pw)[0]
+        if kind.startswith('sack'): return sack(pw, kind[5:])
+        raise KeyError(kind)
+
+    def draw_prop(self, canvas, a, t, x0, y0, Z):
+        x, y = a['x'], a['floor']
+        if 'vis' in a and not (a['vis'][0] <= t < a['vis'][1]): return
+        if 'path' in a: x, y = path_xy(a['path'], t)
+        im = self.prop_image(a['kind'], a['w'] * Z)
+        L = (x - x0) * Z - im.width / 2; T = (y - y0) * Z - im.height
+        if a.get('shadow', True) and not a['kind'].startswith('money'):
+            sh = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+            ImageDraw.Draw(sh).ellipse([L + im.width * 0.06, T + im.height * 0.82, L + im.width * 0.94, T + im.height * 1.04], fill=(30, 15, 5, 80))
+            canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(max(3, 10 * Z))))
+        self._paste(canvas, im, int(round(L)), int(round(T)))
+        if a.get('steam') or a['kind'] in ('plate', 'katori', 'dabba'):
+            c2 = self.add_steam(canvas, t, [(x, y - a['w'] * 0.25, a['w'] * 0.15)], x0, y0, Z * 0.6 if a['kind'] in ('plate', 'katori') else Z)
+            canvas.paste(c2)
+
+    def held(self, canvas, a, hold, t, x0, y0, Z):
+        if isinstance(hold, str): hold = dict(kind=hold, fx=0.17, fy=0.50, w=0.10)
+        if 'hold_from' in a and t < a['hold_from']: return
+        H = a['H']; sgn = 1 if (facing(a) == CAST.get(a['role'], {}).get('native', 'right') if a['role'] in CAST else a.get('face', 'right') == 'right') else -1
+        if a['role'] in CAST:
+            sgn = (1 if CAST[a['role']]['native'] == 'right' else -1) * (1 if facing(a) == CAST[a['role']]['native'] else -1)
+        x = a['x'] + a.get('dx', 0) + hold['fx'] * H * sgn; y = a.get('_feet', a['floor']) - hold['fy'] * H
+        pr = dict(role='_prop', kind=hold['kind'], x=x, floor=y + hold['w'] * H * 0.30, w=hold['w'] * H, steam=hold.get('steam'), shadow=False)
+        self.draw_prop(canvas, pr, t, x0, y0, Z)
+
+    # ---------------- actors ----------------
+    def load_state(self, path, tint=None, coat=False, worried=None):
+        ck = (path, tint, coat, worried)
+        if ck not in self.cache:
+            if len(self.cache) > 80: self.cache.clear()
+            im = Image.open(path).convert('RGBA')
+            if coat: im = white_coat(im)
+            if worried: im = brow_warp(im, worried)
+            if tint:
+                arr = np.asarray(im, np.float32).copy(); arr[..., :3] *= np.array(tint); im = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
+            self.cache[ck] = im
+        return self.cache[ck]
+
     def draw_actor(self, canvas, a, f, t, x0, y0, Z):
-        if a['role'] == '_chulha':
+        r = a['role']
+        if r == '_chulha':
             c2 = self.draw_chulha(canvas, a, t, x0, y0, Z)
             if c2 is not canvas: canvas.paste(c2)
             return
+        if r == '_prop': return self.draw_prop(canvas, a, t, x0, y0, Z)
+        if r == '_extra': return self.draw_extra(canvas, a, f, t, x0, y0, Z)
+        if r == '_occluder':
+            bx0, by0, bx1, by1 = a['box']; ox0, oy0 = (bx0 - x0) * Z, (by0 - y0) * Z; w, h = int((bx1 - bx0) * Z), int((by1 - by0) * Z)
+            if w > 0 and h > 0:
+                crop = self.bg(self._shot['bg']).resize((w, h), Image.LANCZOS, box=(bx0, by0, bx1, by1))
+                dof = min(3.5, max(0.0, (Z - 0.62) * 2.2)) if self._shot.get('dof', True) else 0
+                if dof > 0.3: crop = crop.filter(ImageFilter.GaussianBlur(dof))
+                self._paste(canvas, crop.convert('RGBA'), int(round(ox0)), int(round(oy0)))
+            return
+        if a['mode'] == 'lie': return self.draw_lying(canvas, a, f, t, x0, y0, Z)
         rig, pose, pf, mouth, eye = actor_state(self, a, f, t)
-        m = MET[f'{rig}|{pose}']; c = CAST[a['role']]; idle_key = f"{rig}|{c[a['mode']][0]}"
-        path = state_png(rig, pose, pf, mouth, eye); ck = (path, a.get('tint'))
-        if ck not in self.cache:
-            if len(self.cache) > 60: self.cache.clear()
-            im = Image.open(path).convert('RGBA')
-            if a.get('tint'):
-                arr = np.asarray(im, np.float32).copy(); arr[..., :3] *= np.array(a['tint']); im = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
-            self.cache[ck] = im
-        im = self.cache[ck]; ax, ay = m['anchor']
-        if facing(a) != c['native']: im = im.transpose(Image.FLIP_LEFT_RIGHT); ax = im.width - ax
-        k = a['height'] / MET[idle_key]['h']; X, Yf = a['x'], a['floor']
+        m = MET[f'{rig}|{pose}']; c = CAST[r]
+        eb = eyebox(rig, pose, pf) if a.get('worried') or a.get('tears') else None
+        im = self.load_state(state_png(rig, pose, pf, mouth, eye), a.get('tint'), a.get('coat', False), eb if a.get('worried') else None)
+        ax, ay = m['anchor']; flip = facing(a) != c['native']
+        if flip: im = im.transpose(Image.FLIP_LEFT_RIGHT); ax = im.width - ax
+        k = kpx(a, pose); X_, Yf = a['x'] + a.get('dx', 0), feet_y(a); a['_feet'] = Yf; H = a['H']
+        # body motion: shiver, cough jerk, eating lean
+        ang, ddx, ddy = 0.0, 0.0, 0.0; fwd = 1 if facing(a) == 'right' else -1
+        if a.get('shiver'): ddx += 0.0045 * H * math.sin(t * 2 * math.pi * 11.0); ang += 0.5 * math.sin(t * 2 * math.pi * 7.3)
+        if a.get('cough'):
+            for c0 in COUGHS:
+                if 0 <= t - c0 < 1.3:
+                    u = (t - c0) % 0.42 / 0.42; j = math.sin(math.pi * min(1, u * 2.2)) * (1 if t - c0 < 1.26 else 0)
+                    ang -= fwd * 3.0 * j; ddy += 0.008 * H * j
+        if a.get('eat'):
+            ph_ = (t + zlib.crc32(r.encode()) % 7 * 0.37) % 3.4
+            j = math.sin(math.pi * min(1.0, ph_ / 1.0)) if ph_ < 1.0 else 0.0
+            ang -= fwd * 4.0 * j; ddy += 0.006 * H * j
         if a.get('shadow', True):
-            sh = Image.new('L', (OW, OH), 0); d = ImageDraw.Draw(sh); sx, sy = (X - x0) * Z, (Yf - y0) * Z; rx = a['height'] * 0.2 * Z
+            sh = Image.new('L', (OW, OH), 0); d = ImageDraw.Draw(sh); sx, sy = (X_ - x0) * Z, (a['floor'] - y0) * Z; rx = H * 0.2 * Z
             d.ellipse([sx - rx, sy - rx * 0.16, sx + rx, sy + rx * 0.16], fill=80)
             canvas.paste((40, 25, 12), (0, 0), sh.filter(ImageFilter.GaussianBlur(max(2, 10 * Z))))
-        s = k * Z; L = (X - x0) * Z - ax * s; Tt = (Yf - y0) * Z - ay * s; R = L + im.width * s; B = Tt + im.height * s
-        ox0, oy0, ox1, oy1 = max(0, math.ceil(L)), max(0, math.ceil(Tt)), min(OW, math.floor(R)), min(OH, math.floor(B))
+        s = k * Z; L = (X_ + ddx - x0) * Z - ax * s; Tt = (Yf + ddy - y0) * Z - ay * s; R = L + im.width * s; B = Tt + im.height * s
+        clip_y = a.get('clip_y')
+        if a['mode'] == 'floorsit': clip_y = a['floor'] - 0.09 * H
+        pad = int(0.15 * H * Z) if ang else 0
+        ox0, oy0, ox1, oy1 = max(-pad, math.ceil(L)), max(-pad, math.ceil(Tt)), min(OW + pad, math.floor(R)), min(OH + pad, math.floor(B))
         if ox1 <= ox0 or oy1 <= oy0: return
         box = ((ox0 - L) / s, (oy0 - Tt) / s, (ox1 - L) / s, (oy1 - Tt) / s)
         spr = im.convert('RGBa').resize((ox1 - ox0, oy1 - oy0), Image.LANCZOS, box=box).convert('RGBA')
-        if 'clip_y' in a:
-            cut = int(round((a['clip_y'] - y0) * Z)) - oy0
+        if clip_y is not None:
+            cut = int(round((clip_y - y0) * Z)) - oy0
             if cut < spr.height:
                 al = np.array(spr.getchannel('A')); al[max(0, cut):] = 0; spr.putalpha(Image.fromarray(al))
+        if ang:
+            pv = ((X_ - x0) * Z - ox0, (a['floor'] - y0) * Z - oy0)
+            big = Image.new('RGBA', (spr.width + 2 * pad, spr.height + 2 * pad), (0, 0, 0, 0)); big.paste(spr, (pad, pad))
+            spr = big.rotate(ang, resample=Image.BICUBIC, center=(pv[0] + pad, pv[1] + pad)); ox0 -= pad; oy0 -= pad
         self._paste(canvas, spr, ox0, oy0)
+        if a['mode'] == 'floorsit': self.draw_lap(canvas, a, im, ax, ay, s, x0, y0, Z, X_ + ddx)
+        if a.get('shawl'): self.draw_shawl(canvas, a, X_ + ddx, x0, y0, Z, flip)
+        if a.get('coat'):
+            hb, _ = boxes(a); nx = (hb[0] + hb[2]) / 2; ny = hb[3] + 0.01 * H
+            d = ImageDraw.Draw(canvas); pts = [((nx - 0.05 * H + 0.1 * H * u - x0) * Z, (ny + 0.10 * H * math.sin(math.pi * u) - y0) * Z) for u in np.linspace(0, 1, 12)]
+            d.line(pts, fill=(40, 40, 46), width=max(2, int(0.006 * H * Z)), joint='curve')
+            ex, ey = pts[-1]; d.line([(ex, ey), (ex + 0.01 * H * Z, ey + 0.08 * H * Z)], fill=(40, 40, 46), width=max(2, int(0.006 * H * Z)))
+            r_ = 0.016 * H * Z; d.ellipse([ex + 0.01 * H * Z - r_, ey + 0.08 * H * Z - r_, ex + 0.01 * H * Z + r_, ey + 0.08 * H * Z + r_], fill=(200, 202, 210), outline=(40, 40, 46))
+        if a.get('hold'): self.held(canvas, a, a['hold'], t, x0, y0, Z)
+        if a.get('phone'):
+            hb, _ = boxes(a); px = (hb[2] if facing(a) == 'left' else hb[0]); py = (hb[1] + hb[3]) / 2
+            d = ImageDraw.Draw(canvas); pw, phh = 0.035 * H * Z, 0.065 * H * Z; qx, qy = (px - x0) * Z, (py - y0) * Z
+            d.rounded_rectangle([qx - pw / 2, qy - phh / 2, qx + pw / 2, qy + phh / 2], radius=max(2, pw * 0.2), fill=(30, 32, 40), outline=(10, 10, 12))
+        if a.get('tears') and eb is not None:
+            self.draw_tears(canvas, eb, im.width if flip else None, L, Tt, s, t)
+        if 'steam_rel' in a:
+            fx_, fy_ = a['steam_rel']; sgn = -1 if flip else 1
+            c2 = self.add_steam(canvas, t, [(X_ + fx_ * H * sgn, a['floor'] + fy_ * H, 0.05 * H)], x0, y0, Z); canvas.paste(c2)
 
+    def draw_lap(self, canvas, a, im, ax, ay, s, x0, y0, Z, X_):
+        """cross-legged lap under a standing figure cut at the hips: Meera's own painted sitting lap, recoloured to the
+        character's lower garment (sampled from the standing pose)"""
+        H = a['H']; key = ('lapcol', a['role'], a.get('tint'))
+        if key not in self.cache:
+            arr = np.asarray(im); k = s / Z
+            band = arr[max(0, int(ay - 0.34 * H / k)):max(1, int(ay - 0.18 * H / k)), max(0, int(ax - 0.05 * H / k)):int(ax + 0.05 * H / k)]
+            px = band[band[..., 3] > 200][:, :3]
+            self.cache[key] = tuple(int(v) for v in (np.median(px, 0) if len(px) else (90, 60, 50)))
+        lap, cx_px = lap_template(self.cache[key])
+        kk = kpx(dict(role='Meera', H=H), 'Symbol 34') * Z * ROLE_H.get(a['role'], 1) / ROLE_H['Meera'] * 0.95
+        w, h = max(1, int(lap.width * kk)), max(1, int(lap.height * kk)); spr = lap.resize((w, h), Image.LANCZOS); cxs = cx_px * kk
+        if facing(a) != 'right': spr = spr.transpose(Image.FLIP_LEFT_RIGHT); cxs = w - cxs
+        sh = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); fx_ = (X_ - x0) * Z; fy_ = (a['floor'] - y0) * Z
+        ImageDraw.Draw(sh).ellipse([fx_ - w * 0.48, fy_ - h * 0.1, fx_ + w * 0.48, fy_ + h * 0.12], fill=(30, 18, 10, 90))
+        canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(max(2, 8 * Z))))
+        self._paste(canvas, spr, int(round(fx_ - cxs)), int(round(fy_ - h * 0.97)))
+
+    def draw_shawl(self, canvas, a, X_, x0, y0, Z, flip):
+        """a brown woollen shawl around a sick man's shoulders"""
+        hb, _ = boxes(a); H = a['H']; nx = (hb[0] + hb[2]) / 2 + a.get('dx', 0) * 0; top = hb[3] - 0.01 * H
+        pts = [(nx - 0.13 * H, top + 0.05 * H), (nx - 0.05 * H, top), (nx + 0.05 * H, top), (nx + 0.13 * H, top + 0.05 * H),
+               (nx + 0.15 * H, top + 0.24 * H), (nx - 0.15 * H, top + 0.24 * H)]
+        if a['mode'] == 'floorsit': pts[4] = (pts[4][0], min(pts[4][1], a['floor'] - 0.12 * H)); pts[5] = (pts[5][0], pts[4][1])
+        P_ = [((x - x0) * Z, (y - y0) * Z) for x, y in pts]
+        lay = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        d.polygon(P_, fill=(122, 84, 58, 235), outline=(60, 38, 24, 255), width=max(2, int(0.004 * H * Z)))
+        for k in range(1, 4):
+            yy = top + 0.06 * H * k; d.line([((nx - 0.14 * H - x0) * Z, (yy - y0) * Z), ((nx + 0.14 * H - x0) * Z, (yy - y0) * Z)], fill=(150, 108, 78, 200), width=max(1, int(0.003 * H * Z)))
+        canvas.alpha_composite(lay)
+
+    def draw_tears(self, canvas, eb, flipw, L, Tt, s, t):
+        ex0, ey0, ex1, ey1 = eb; ew = ex1 - ex0
+        if flipw is not None: ex0, ex1 = flipw - ex1, flipw - ex0
+        lay = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        for j, xe in enumerate((ex0 + ew * 0.16, ex1 - ew * 0.16)):
+            X0 = L + xe * s; Y0 = Tt + (ey1 + ew * 0.02) * s; dist = ew * 0.55 * s; r = max(2.0, ew * 0.035 * s)
+            d.line([(X0, Y0), (X0 - r * 0.2, Y0 + dist * 0.75)], fill=(225, 240, 255, 120), width=max(1, int(r * 0.5)))
+            for q in range(2):
+                u = ((t * 0.55 + j * 0.37 + q * 0.5) % 1.0); yy = Y0 + dist * u * u; al = int(235 * (1 - max(0, u - 0.8) * 5))
+                d.ellipse([X0 - r, yy - r * 1.3, X0 + r, yy + r], fill=(190, 225, 255, al), outline=(120, 170, 220, al))
+                d.ellipse([X0 - r * 0.4, yy - r * 0.8, X0, yy - r * 0.3], fill=(255, 255, 255, al))
+        canvas.alpha_composite(lay)
+
+    def draw_lying(self, canvas, a, f, t, x0, y0, Z):
+        """a sleeper under a razai: standing pose mirrored and turned 90 degrees, head on the pillow at (x, floor)"""
+        rig, pose, pf, mouth, eye = actor_state(self, a, f, t); c = CAST[a['role']]; m = MET[f'{rig}|{pose}']
+        im = self.load_state(state_png(rig, pose, pf, mouth, eye), a.get('tint'))
+        hb = m['head']; ax, ay = m['anchor']; hx, hy = ax + (hb[0] + hb[2]) / 2, ay + (hb[1] + hb[3]) / 2
+        if c['native'] == 'left': im = im.transpose(Image.FLIP_LEFT_RIGHT); hx = im.width - hx
+        W0 = im.width; im = im.rotate(90, expand=True); hx, hy = hy, W0 - hx                 # head now points left, face up
+        s = kpx(a, pose) * Z; ow, oh = max(1, int(im.width * s)), max(1, int(im.height * s))
+        spr = im.resize((ow, oh), Image.LANCZOS)
+        L = (a['x'] - x0) * Z - hx * s; T = (a['floor'] - y0) * Z - hy * s
+        self._paste(canvas, spr, int(round(L)), int(round(T)))
+        q = a.get('quilt')
+        if q:
+            H = a['H']; br = 0.010 * H * math.sin(t * 2 * math.pi / (4.2 if a.get('sleep') else 3.0))
+            xa, xb = a['x'] + 0.10 * H, q['x1']; yb = a['floor'] + 0.16 * H
+            top = []
+            for u in np.linspace(0, 1, 40):
+                lift = 0.10 + 0.06 * math.sin(math.pi * min(1.0, u * 1.6)) ** 1.5 + 0.03 * math.exp(-((u - 0.82) / 0.08) ** 2)
+                top.append((xa + (xb - xa) * u, a['floor'] - lift * H - br * math.sin(math.pi * min(1, u * 2))))
+            poly = [(xa - 0.02 * H, a['floor'] + 0.02 * H)] + top + [(xb + 0.03 * H, a['floor'] - 0.02 * H), (xb + 0.05 * H, yb), (xa - 0.03 * H, yb)]
+            P_ = [((x - x0) * Z, (y - y0) * Z) for x, y in poly]
+            lay = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay, 'RGBA'); lw = max(2, int(0.005 * H * Z))
+            col = np.array(q['color'], np.float32) * (np.array(a['tint']) if a.get('tint') else 1)
+            d.polygon(P_, fill=tuple(int(v) for v in col) + (255,), outline=(40, 12, 14, 255), width=lw)
+            # light on the top of the fold, shade on the hanging front
+            d.line([((x - x0) * Z, (y + 0.02 * H - y0) * Z) for x, y in top[2:-2]], fill=tuple(int(min(255, v * 1.25 + 20)) for v in col) + (140,), width=max(2, int(0.02 * H * Z)), joint='curve')
+            d.polygon([((xa - 0.03 * H - x0) * Z, (a['floor'] + 0.05 * H - y0) * Z), ((xb + 0.045 * H - x0) * Z, (a['floor'] + 0.05 * H - y0) * Z),
+                       ((xb + 0.05 * H - x0) * Z, (yb - y0) * Z), ((xa - 0.03 * H - x0) * Z, (yb - y0) * Z)], fill=(0, 0, 0, 55))
+            r_ = max(1.5, 0.008 * H * Z)
+            for i_, u in enumerate(np.linspace(0.06, 0.96, 12)):
+                for v in (0.35, 0.7):
+                    xx = xa + (xb - xa) * u; yy = a['floor'] - 0.06 * H + v * 0.2 * H
+                    d.ellipse([(xx - x0) * Z - r_, (yy - y0) * Z - r_, (xx - x0) * Z + r_, (yy - y0) * Z + r_], fill=q['trim'] + (220,))
+            d.line([((xa - 0.03 * H - x0) * Z, (yb - 0.012 * H - y0) * Z), ((xb + 0.05 * H - x0) * Z, (yb - 0.012 * H - y0) * Z)], fill=q['trim'] + (255,), width=max(2, int(0.012 * H * Z)))
+            canvas.alpha_composite(lay)
+        if a.get('sleep') and self._shot.get('zzz'):
+            for k in range(3):
+                u = (t * 0.4 + k / 3) % 1.0; zx = a['x'] + 0.08 * a['H'] + u * 0.15 * a['H']; zy = a['floor'] - 0.12 * a['H'] - u * 0.3 * a['H']
+                ft = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', max(8, int((18 + 30 * u) * Z * a['H'] / 900))); ImageDraw.Draw(canvas, 'RGBA').text(((zx - x0) * Z, (zy - y0) * Z), 'z', font=ft, fill=(240, 240, 255, int(255 * math.sin(math.pi * u))))
+
+    @functools.lru_cache(maxsize=64)
+    def extra_img(self, src, hue, face):
+        if src[0] == 'sheet':
+            im = Image.open(os.path.join(SHEET_PARTS, src[1], src[2] + '.png')).convert('RGBA'); native = 'right'
+        else:
+            c = CAST[src[1]]; im = Image.open(state_png(c['rig'], c['stand'][0], 0, 0, 'open')).convert('RGBA'); native = c['native']
+        bb = im.getchannel('A').point(lambda v: 255 if v > 100 else 0).getbbox(); im = im.crop(bb)
+        im = recolor(im, hue)
+        if face and face != native: im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        return im
+
+    def draw_extra(self, canvas, a, f, t, x0, y0, Z):
+        x, fl = a['x'], a['floor']; walking = False; face = a.get('face')
+        if 'path' in a:
+            pts = a['path']
+            if t < pts[0][0] or t > pts[-1][0]: return
+            x, _ = path_xy([(p[0], p[1], fl) for p in pts], t)
+            for (ta, xa), (tb, xb) in zip(pts, pts[1:]):
+                if ta <= t < tb and xa != xb: walking = True; face = 'right' if xb > xa else 'left'
+        im = self.extra_img(a['src'], a.get('hue', 0), face)
+        H = a['H'] * (0.62 if a['src'][-1] == 'sit_floor' else 1.0); s = H * Z / im.height
+        bob = 0.0; ang = 0.0
+        if walking: bob = -abs(math.sin(t * math.pi * 2.2)) * 0.018 * a['H']
+        else: bob = math.sin(t * 2 * math.pi / 3.1 + x * 0.01) * 0.003 * a['H']
+        if a.get('work'): u = (t * 0.45 + x * 0.001) % 1.0; ang = (6.0 if face == 'right' or face is None else -6.0) * -math.sin(math.pi * min(1, u * 2.5)) * (u < 0.4)
+        if 'eat_at' in a and a['eat_at'][0] <= t < a['eat_at'][1]: ang = (-3.0 if face == 'right' else 3.0) * abs(math.sin((t - a['eat_at'][0]) * 2.5))
+        w, h = max(1, int(im.width * s)), max(1, int(im.height * s))
+        spr = im.resize((w, h), Image.LANCZOS)
+        sh = Image.new('L', (OW, OH), 0); ImageDraw.Draw(sh).ellipse([(x - x0) * Z - w * 0.45, (fl - y0) * Z - w * 0.07, (x - x0) * Z + w * 0.45, (fl - y0) * Z + w * 0.07], fill=70)
+        canvas.paste((40, 25, 12), (0, 0), sh.filter(ImageFilter.GaussianBlur(max(2, 8 * Z))))
+        if ang: big = Image.new('RGBA', (w + 2 * w // 3, h), (0, 0, 0, 0)); big.paste(spr, (w // 3, 0)); spr = big.rotate(ang, resample=Image.BICUBIC, center=(big.width / 2, h)); w2 = big.width
+        else: w2 = w
+        self._paste(canvas, spr, int(round((x - x0) * Z - w2 / 2)), int(round((fl + bob - y0) * Z - h)))
+        if a.get('hold'):
+            dd = dict(a, role='_x', _feet=fl + bob, face=face); hold = a['hold'] if isinstance(a['hold'], dict) else dict(kind=a['hold'], fx=0.15, fy=0.50, w=0.09)
+            if 'hold_from' in a and t < a['hold_from']: return
+            sgn = 1 if face == 'right' else -1
+            pr = dict(role='_prop', kind=hold['kind'], x=x + hold['fx'] * a['H'] * sgn, floor=fl + bob - hold['fy'] * a['H'] + hold['w'] * a['H'] * 0.3, w=hold['w'] * a['H'], shadow=False)
+            self.draw_prop(canvas, pr, t, x0, y0, Z)
+
+    # ---------------- frame ----------------
     def frame(self, f):
-        t = f / FPS; shot = self.shot_at(t)
-        u = smooth((t - shot['t0']) / max(1e-6, shot['t1'] - shot['t0'])); cam = lerp_cam(shot['cam0'], shot['cam1'], u)
-        x0, y0, x1, y1 = view_rect(cam); Z = OW / (x1 - x0)
-        img = super().frame(f)
-        if shot.get('smoke') or shot.get('fx_smoke'):
-            src = shot.get('smoke') or [(3330, 1480, 90)]
-            lay = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); lay = self.add_steam(lay, t, src, x0, y0, Z)
-            r, g, b, al = lay.split(); grey = Image.merge('RGBA', (r.point(lambda v: v * 0.35), g.point(lambda v: v * 0.33), b.point(lambda v: v * 0.3), al.point(lambda v: min(255, v * 2.2))))
-            img = img.convert('RGBA'); img.alpha_composite(grey); img = img.convert('RGB')
-        if 'glow' in shot:                                                 # warm fire light that flickers
-            gx, gy, gr = shot['glow']; fl = 0.85 + 0.15 * math.sin(t * 7.3) * math.sin(t * 3.1 + 1)
-            yy, xx = np.ogrid[0:OH, 0:OW]; r = np.sqrt(((xx - (gx - x0) * Z) / (gr * Z)) ** 2 + ((yy - (gy - y0) * Z) / (gr * Z * 0.7)) ** 2)
-            k = (np.clip(1 - r, 0, 1) ** 1.6 * 0.33 * fl)[..., None]
-            a = np.asarray(img, np.float32); a = a + k * (np.array([255, 150, 60]) - a * 0.35)
-            img = Image.fromarray(a.clip(0, 255).astype(np.uint8))
-        if 'night' in shot:
-            img = Image.fromarray((np.asarray(img, np.float32) * np.array([shot['night'], shot['night'] * 1.02, shot['night'] * 1.25])).clip(0, 255).astype(np.uint8))
-        if 'pip' in shot: img = self.pip(img, shot, t)
+        t = f / FPS; shot = self.shot_at(t); self._shot = shot
+        if shot['type'] == 'insert' and shot['insert'].get('bg'):
+            img = self.insert_frame(shot, t)
+        else:
+            if 'fog' not in shot.get('fx', []) and (shot.get('fog') or shot.get('clouds')): shot.setdefault('fx', []).append('fog')
+            if shot.get('wisps') and 'wisps' not in shot.get('fx', []): shot.setdefault('fx', []).append('wisps')
+            if shot.get('smoke') and 'steam' not in shot.get('fx', []): shot.setdefault('fx', []).append('steam'); shot['steam'] = shot['smoke']
+            img = super().frame(f)
+            u = smooth((t - shot['t0']) / max(1e-6, shot['t1'] - shot['t0'])); cam = lerp_cam(shot['cam0'], shot['cam1'], u)
+            x0, y0, x1, y1 = view_rect(cam); Z = OW / (x1 - x0)
+            if shot.get('blacksmoke'):
+                img = img.convert('RGBA'); img = self.black_smoke(img, t, shot['blacksmoke'], x0, y0, Z).convert('RGB')
+            if 'glow' in shot:
+                gx, gy, gr = shot['glow']; fl = 0.85 + 0.15 * math.sin(t * 7.3) * math.sin(t * 3.1 + 1)
+                yy, xx = np.ogrid[0:OH, 0:OW]; r = np.sqrt(((xx - (gx - x0) * Z) / (gr * Z)) ** 2 + ((yy - (gy - y0) * Z) / (gr * Z * 0.7)) ** 2)
+                k = (np.clip(1 - r, 0, 1) ** 1.6 * 0.30 * fl)[..., None]
+                a = np.asarray(img, np.float32); a = a + k * (np.array([255, 150, 60]) - a * 0.35)
+                img = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+            if 'night' in shot:
+                n = shot['night']; img = Image.fromarray((np.asarray(img, np.float32) * np.array([n, n * 1.02, n * 1.18])).clip(0, 255).astype(np.uint8))
+            for (a_, b_, kind) in FADES:                                      # (re-applied: fades come before the grades above)
+                if a_ <= t < b_:
+                    kk = (t - a_) / (b_ - a_); kk = kk if kind == 'in' else 1 - kk
+                    img = Image.blend(Image.new('RGB', img.size), img, max(0.0, min(1.0, kk)))
         if shot.get('shake') and shot['shake'][0] <= t < shot['shake'][1]:
             rng = np.random.default_rng(f); I = shot['shake'][2]; dr = 1 if f % 2 == 0 else -1
             dx, dy = dr * I * rng.uniform(-1, 3), I * rng.uniform(-2, 2); z = 1.03; big = img.resize((int(OW * z), int(OH * z)), Image.BICUBIC)
@@ -563,7 +1035,7 @@ class Full(Story):
             yy, xx = np.mgrid[0:OH, 0:OW]; r = np.sqrt(((xx - OW / 2) / (OW * 0.55)) ** 2 + ((yy - OH * 0.42) / (OH * 0.55)) ** 2)
             img = Image.fromarray((np.asarray(img, np.float32) * (1 - kk * np.clip(r * 1.1, 0, 1) ** 1.6)[..., None]).clip(0, 255).astype(np.uint8))
         if shot.get('title'):
-            al = min(1, max(0, (t - 0.4) / 0.5)) * min(1, max(0, (shot['t1'] - 0.3 - t) / 0.5))
+            al = min(1, max(0, (t - 0.4) / 0.5)) * min(1, max(0, (TITLE_END - 0.3 - t) / 0.5))
             if al > 0: img = text(img, 'ठंड में ग़रीब बहू की सीक्रेट खिचड़ी', 92, 120, al)
         if shot.get('endcard'):
             al = min(1, max(0, (t - shot['t0'] - 1.0) / 0.6))
@@ -572,40 +1044,110 @@ class Full(Story):
                 img = text(img, 'मिलते हैं अगली कहानी में', 64, 230, al)
         return img
 
-    def pip(self, img, shot, t):
-        """picture-in-picture insert: the speaker stays on screen"""
-        p = shot['pip']; lt = t - shot['t0']; al = min(1, lt / 0.35, max(0, (shot['t1'] - t) / 0.35))
-        if al <= 0: return img
-        D = 560; cy = 330
-        def blocked(cx):                                                   # area of visible faces under the disc, over the whole move
-          tot = 0
-          for uu in (0.0, 0.5, 1.0):
-            x0, y0, x1, y1 = view_rect(lerp_cam(shot['cam0'], shot['cam1'], uu)); Z = OW / (x1 - x0)
-            for a in shot['actors']:
-                if a['role'] == '_chulha': continue
-                h, _ = boxes(a); hx0, hy0, hx1, hy1 = [(h[0] - x0) * Z, (h[1] - y0) * Z, (h[2] - x0) * Z, (h[3] - y0) * Z]
-                tot += max(0, min(hx1, cx + D / 2 + 20) - max(hx0, cx - D / 2 - 20)) * max(0, min(hy1, cy + D / 2 + 20) - max(hy0, cy - D / 2 - 20))
-          return tot
-        if 'cx' not in p:
-            pref = 330 if p['side'] == 'left' else OW - 330; other = OW - pref
-            p['cx'] = pref if blocked(pref) <= blocked(other) else other
-        cx = p['cx']
-        disc = Image.new('RGBA', (D, D), (0, 0, 0, 0)); bgc = Image.new('RGBA', (D, D), (92, 52, 28, 255))
-        k = p['kind']
-        if k == 'tadka': pim = props.tadka_pan(int(D * 0.95), lt, TADKA)
+    def insert_frame(self, shot, t):
+        """full-screen insert: the prop is shown whole (never cut), centred on a plain painted background"""
+        ins = shot['insert']; lt = t - shot['t0']; u = smooth(lt / max(1e-6, shot['t1'] - shot['t0']))
+        col = np.array(ins['bg'], np.float32); yy, xx = np.mgrid[0:OH, 0:OW]
+        r = np.sqrt(((xx - OW / 2) / (OW * 0.7)) ** 2 + ((yy - OH / 2) / (OH * 0.7)) ** 2)
+        base = col[None, None] * (1.12 - 0.35 * np.clip(r, 0, 1) ** 1.5)[..., None]
+        canvas = Image.fromarray(base.clip(0, 255).astype(np.uint8)).convert('RGBA')
+        k = ins['kind']; z = 1.0 + 0.06 * u; maxw, maxh = OW * 0.60, OH * 0.66
+        def fit(gen, aspect):                                                # largest width whose image fits the box at full zoom
+            w = min(maxw, maxh / aspect) / 1.06; return gen(int(w * z / 4) * 4)
+        if k == 'tadka':
+            ev = ins.get('events') or {'red': (0.1, 1.5), 'gud': 2.0, 'mirch': 2.6, 'ajwain': 3.2, 'haldi': 3.8}
+            ref = props.tadka_pan(400, 0, ev); pim = fit(lambda w: props.tadka_pan(w, lt, ev), ref.height / ref.width)
+            canvas = self.add_flame(canvas, t, (OW / 2, OH / 2 + pim.height * 0.48, pim.width * 0.45), 0, 0, 1.0)
         elif k == 'dibbi':
-            lid = min(1.0, max(0.0, (lt - p['close']) / 0.7)) if 'close' in p else p.get('lid', 1.0); pim = props.dibbi(int(D * 0.8), lid)
-        else:
-            big = self.prop_img('kadhai_static' if k == 'kadhai' else k, D)[0]; pim = big.resize((int(D * 0.85), int(big.height * D * 0.85 / big.width)), Image.LANCZOS)
-        bgc.alpha_composite(pim, ((D - pim.width) // 2, (D - pim.height) // 2 + 20))
-        mask = Image.new('L', (D, D), 0); ImageDraw.Draw(mask).ellipse([0, 0, D - 1, D - 1], fill=int(255 * al)); disc.paste(bgc, (0, 0), mask)
-        out = img.convert('RGBA'); sh = Image.new('RGBA', out.size, (0, 0, 0, 0)); d = ImageDraw.Draw(sh)
-        d.ellipse([cx - D / 2 - 6, cy - D / 2 + 4, cx + D / 2 + 6, cy + D / 2 + 16], fill=(0, 0, 0, int(120 * al)))
-        out.alpha_composite(sh.filter(ImageFilter.GaussianBlur(14)))
-        ring = Image.new('RGBA', out.size, (0, 0, 0, 0)); ImageDraw.Draw(ring).ellipse([cx - D / 2 - 10, cy - D / 2 - 10, cx + D / 2 + 10, cy + D / 2 + 10], fill=(255, 236, 200, int(255 * al)))
-        out.alpha_composite(ring); out.alpha_composite(disc, (int(cx - D / 2), int(cy - D / 2)))
-        if k in ('tadka', 'kadhai'): out = self.add_steam(out, t, [(cx, cy - 60, 80)], 0, 0, 0.5)
-        return out.convert('RGB')
+            if 'close' in ins: lid = min(1.0, max(0.0, (lt - ins['close']) / 0.7))
+            elif 'open_' in ins: lid = 1.0 - min(1.0, max(0.0, (lt - 0.6) / 0.8))
+            else: lid = ins.get('lid', 1.0)
+            ref = props.dibbi(400, 0.0); pim = fit(lambda w: props.dibbi(w, lid), ref.height / ref.width)
+        elif k == 'masala': ref = props.thali_spices(400); pim = fit(props.thali_spices, ref.height / ref.width)
+        elif k == 'masala_bowl': ref = props2.masala_bowl(400); pim = fit(props2.masala_bowl, ref.height / ref.width)
+        elif k == 'kadhai': ref = props.kadhai(400)[0]; pim = fit(lambda w: props.kadhai(w)[0], ref.height / ref.width)
+        elif k == 'kadhai_burnt': ref = props2.kadhai_burnt(400); pim = fit(props2.kadhai_burnt, ref.height / ref.width)
+        elif k == 'kadhai_empty': ref = props2.kadhai_empty(400); pim = fit(props2.kadhai_empty, ref.height / ref.width)
+        elif k == 'money':
+            pim = Image.new('RGBA', (int(OW * 0.6), int(OH * 0.6)), (0, 0, 0, 0))
+            for j, (v, dx, dy, at) in enumerate([(20, -0.25, -0.1, 0.0), (50, 0.05, 0.05, 0.9), (20, 0.25, -0.05, 1.8), (50, -0.05, 0.22, 2.6)]):
+                if lt < at: continue
+                n = props2.money(int(OW * 0.26), v).rotate(-8 + 6 * j, expand=True, resample=Image.BICUBIC)
+                pim.alpha_composite(n, (int(pim.width * (0.5 + dx) - n.width / 2), int(pim.height * (0.5 + dy) - n.height / 2)))
+        sh = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).ellipse([OW / 2 - pim.width * 0.44, OH / 2 + pim.height * 0.36, OW / 2 + pim.width * 0.44, OH / 2 + pim.height * 0.56], fill=(0, 0, 0, 90))
+        canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(30)))
+        canvas.alpha_composite(pim, dest=(int(OW / 2 - pim.width / 2), int(OH / 2 - pim.height / 2)))
+        if k in ('tadka', 'kadhai') or ins.get('steam'): canvas = self.add_steam(canvas, t, [(OW / 2, OH / 2 - pim.height * 0.2, pim.width * 0.2)], 0, 0, 1.0)
+        if k in ('masala', 'masala_bowl', 'kadhai'): canvas.alpha_composite(props.wisps((OW, OH), t, (OW / 2 + pim.width * 0.1, OH / 2 - pim.height * 0.2), Z=1.0))
+        if ins.get('blacksmoke'): canvas = self.black_smoke(canvas, t, [(OW / 2, OH / 2 - pim.height * 0.1, pim.width * 0.2)], 0, 0, 1.0)
+        img = canvas.convert('RGB')
+        for (a_, b_, kind) in FADES:
+            if a_ <= t < b_:
+                kk = (t - a_) / (b_ - a_); kk = kk if kind == 'in' else 1 - kk
+                img = Image.blend(Image.new('RGB', img.size), img, max(0.0, min(1.0, kk)))
+        return img
+
+def path_xy(path, t):
+    if t <= path[0][0]: return path[0][1], path[0][2]
+    for (ta, xa, ya), (tb, xb, yb) in zip(path, path[1:]):
+        if ta <= t < tb: u = smooth((t - ta) / (tb - ta)); return xa + (xb - xa) * u, ya + (yb - ya) * u
+    return path[-1][1], path[-1][2]
+
+@functools.lru_cache(maxsize=64)
+def eyebox(rig, pose, frame):
+    """bounding box of both eyes in pose pixels: where the open and closed eye states differ"""
+    o = np.asarray(Image.open(state_png(rig, pose, frame, 0, 'open')).convert('RGBA'), np.int16)
+    c = np.asarray(Image.open(state_png(rig, pose, frame, 0, 'closed')).convert('RGBA'), np.int16)
+    d = np.abs(o - c).sum(-1) > 80; ys, xs = np.where(d)
+    return (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+
+def brow_warp(im, eb):
+    """worried brows: lift the inner ends of the eyebrows (a smooth upward warp of the band above the eyes)"""
+    from scipy import ndimage
+    ex0, ey0, ex1, ey1 = eb; ew, eh = ex1 - ex0, max(4, ey1 - ey0); a = np.asarray(im, np.float32)
+    y0b, y1b = max(0, int(ey0 - 1.6 * eh)), int(ey0 + 0.1 * eh); x0b, x1b = max(0, int(ex0 - 0.15 * ew)), min(a.shape[1], int(ex1 + 0.15 * ew))
+    sub = a[y0b:y1b, x0b:x1b]; hh, ww = sub.shape[:2]; yy, xx = np.mgrid[0:hh, 0:ww].astype(np.float32)
+    cxl = (ex0 + ew * 0.5) - x0b; half = ew * 0.5
+    inner = np.clip(1 - np.abs(np.abs(xx - cxl) - half * 0.12) / (half * 0.75), 0, 1)
+    win = np.sin(np.pi * np.clip(yy / hh, 0, 1)) ** 0.7
+    dy = 0.42 * eh * inner * win
+    out = np.dstack([ndimage.map_coordinates(sub[..., c], [yy + dy, xx], order=1, mode='nearest') for c in range(4)])
+    a = a.copy(); a[y0b:y1b, x0b:x1b] = out
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
+
+@functools.lru_cache(maxsize=32)
+def lap_template(col):
+    """the crossed-legs part of Meera's floor-sitting pose, hands and bangles painted out, recoloured to `col`"""
+    im = Image.open(state_png('village_lady_2', 'Symbol 34', 0, 0, 'open')).convert('RGBA'); W = im.width
+    im = im.crop((0, 880, W, min(im.height, 1262))); a = np.asarray(im, np.float32)
+    hsv = np.array(im.convert('RGB').convert('HSV')).astype(np.float32)
+    cloth = (hsv[..., 0] > 95) & (hsv[..., 0] < 190) & (a[..., 3] > 0)
+    lum = a[..., :3] @ np.array([0.3, 0.59, 0.11]); med = np.median(lum[cloth & (hsv[..., 0] < 150)])
+    lum = np.where(cloth & (hsv[..., 0] < 150), lum, med * 0.9)                       # pallu, hand, bangles -> plain cloth
+    k = np.clip(lum / med, 0.35, 1.5)[..., None]; rgb = np.array(col, np.float32)[None, None] * k + (k - 1) * 30
+    al = a[..., 3].copy(); fe = 34; al[:fe] *= np.linspace(0, 1, fe)[:, None]
+    out = Image.fromarray(np.dstack([rgb.clip(0, 255), al]).astype(np.uint8), 'RGBA')
+    bb = out.getchannel('A').getbbox(); out = out.crop(bb)
+    return out, 505 - bb[0]
+
+@functools.lru_cache(maxsize=16)
+def sack(w, what):
+    """a jute sack (bajra) or a ghee tin with paneer box (Riya's share)"""
+    W = w * 3; H = int(W * 1.0); img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img, 'RGBA'); lw = max(3, W // 120)
+    if what == 'bajra':
+        d.rounded_rectangle([W * 0.12, H * 0.25, W * 0.88, H * 0.98], radius=W // 8, fill=(196, 160, 104), outline=(70, 46, 24), width=lw)
+        for k in range(8): d.line([(W * 0.15, H * (0.3 + k * 0.08)), (W * 0.85, H * (0.3 + k * 0.08))], fill=(170, 134, 84), width=lw // 2)
+        d.ellipse([W * 0.2, H * 0.12, W * 0.8, H * 0.38], fill=(150, 132, 84), outline=(70, 46, 24), width=lw)
+        r = np.random.default_rng(2)
+        for _ in range(160):
+            x, y = W * r.uniform(0.25, 0.75), H * r.uniform(0.16, 0.34); d.ellipse([x - 5, y - 4, x + 5, y + 4], fill=(116, 102, 64))
+    else:
+        d.rectangle([W * 0.08, H * 0.35, W * 0.55, H * 0.98], fill=(214, 186, 60), outline=(70, 50, 20), width=lw)
+        d.rectangle([W * 0.08, H * 0.55, W * 0.55, H * 0.75], fill=(240, 240, 230)); d.text((W * 0.14, H * 0.58), 'GHEE', fill=(160, 40, 30), font_size=int(H * 0.12))
+        d.rectangle([W * 0.5, H * 0.62, W * 0.95, H * 0.98], fill=(250, 246, 236), outline=(70, 50, 20), width=lw)
+        for k in range(3): d.rectangle([W * (0.55 + k * 0.13), H * 0.68, W * (0.65 + k * 0.13), H * 0.76], fill=(220, 214, 200))
+    return img.resize((w, int(H / 3)), Image.LANCZOS)
 
 def text(img, txt, size, y, alpha, color=(255, 214, 90)):
     ft = ImageFont.truetype(FONT, size); lay = Image.new('RGBA', img.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
@@ -613,20 +1155,47 @@ def text(img, txt, size, y, alpha, color=(255, 214, 90)):
     for dx, dy in [(-4, 0), (4, 0), (0, -4), (0, 4), (-3, -3), (3, 3), (-3, 3), (3, -3)]: d.text((x + dx, y + dy), txt, font=ft, fill=(60, 20, 5, int(255 * alpha)))
     d.text((x, y), txt, font=ft, fill=color + (int(255 * alpha),)); out = img.convert('RGBA'); out.alpha_composite(lay); return out.convert('RGB')
 
+# ---------------- coughing sound ----------------
+def cough_track(sr, n):
+    """synthesised dry coughs (noise burst through a throat formant + a short voiced 'uh'), mixed at COUGHS"""
+    out = np.zeros(n, np.float32); rng = np.random.default_rng(7)
+    def one():
+        L = int(0.30 * sr); tt = np.arange(L) / sr
+        noise = rng.standard_normal(L).astype(np.float32)
+        spec = np.fft.rfft(noise); fr = np.fft.rfftfreq(L, 1 / sr)
+        shape = np.exp(-((fr - 650) / 380) ** 2) + 0.6 * np.exp(-((fr - 1700) / 600) ** 2) + 0.25 * np.exp(-((fr - 3000) / 900) ** 2)
+        burst = np.fft.irfft(spec * shape, L).astype(np.float32)
+        env = np.minimum(1, tt / 0.008) * np.exp(-tt / 0.07)
+        voice = sum(np.sin(2 * np.pi * 135 * h * tt) / h for h in range(1, 7)) * np.exp(-tt / 0.05) * np.minimum(1, tt / 0.01) * 0.35
+        x = burst / (np.abs(burst).max() + 1e-6) * env + voice * env; return x / (np.abs(x).max() + 1e-6)
+    for c in COUGHS:
+        for j, dt in enumerate((0.0, 0.42, 0.84)):
+            k = int((c + dt) * sr); x = one() * (0.55 if j == 0 else 0.45)
+            if 0 <= k < n: out[k:k + len(x)] += x[:max(0, n - k)]
+    return out
+
+def mix_audio(path_out):
+    import soundfile as sf
+    y, sr = sf.read(VO, dtype='float32')
+    c = cough_track(sr, len(y)) * 0.32
+    y = y + (c[:, None] if y.ndim == 2 else c)
+    sf.write(path_out, np.clip(y, -1, 1), sr)
+
 # ---------------- audits ----------------
 def check():
     bad = 0; speaker_off = 0
     for s in SHOTS:
+        if s['type'] == 'insert': continue
         for u in np.linspace(0, 1, 13):
             cut = cut_heads(lerp_cam(s['cam0'], s['cam1'], u), s['actors'])
             if cut: print(f"CUT {s['t0']:7.2f} {s['setname']:14s} {s['type']:5s} u={u:.2f} {cut}"); bad += 1; break
         roles = [a['role'] for a in s['actors']]
-        if s['who'] != 'Narrator':
+        if s['who'] != 'Narrator' and s['type'] != 'insert':
             ok = s['who'] in roles and heads_in(s['cam0'], [a for a in s['actors'] if a['role'] == s['who']], 0.0)
             if not ok: print(f"SPEAKER OFF {s['t0']:7.2f} {s['who']} in {s['setname']}"); speaker_off += 1
     print(len(SHOTS), 'shots;', bad, 'with a cut head;', speaker_off, 'where the speaker is not in frame')
     durs = [s['t1'] - s['t0'] for s in SHOTS]; print('shot length min %.1f  median %.1f  max %.1f s' % (min(durs), np.median(durs), max(durs)))
-    print('sets used:', len({s['setname'] for s in SHOTS}), ' backgrounds used:', len({s['bg'] for s in SHOTS}))
+    print('sets used:', len({s['setname'] for s in SHOTS}), ' backgrounds used:', len({s['bg'] for s in SHOTS}), ' coughs:', len(COUGHS))
 
 # ---------------- rig-state rendering (parallel workers) ----------------
 def render_states(states, jobs):
@@ -662,7 +1231,7 @@ def main():
         a, b, out = int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]; encode(Full(), range(a, b), out); return
     if sys.argv[1] == '--check': check(); return
     if sys.argv[1] == '--plan':
-        for s in SHOTS: print(f"{s['t0']:7.2f}-{s['t1']:7.2f} T{s['turn']:<2} {s['who']:10s} {s['setname']:14s} {s['type']:5s} {s['focus']} cam {tuple(int(v) for v in s['cam0'])}->{tuple(int(v) for v in s['cam1'])}")
+        for s in SHOTS: print(f"{s['t0']:7.2f}-{s['t1']:7.2f} T{s['turn']:<2} {s['who']:10s} {s['setname']:14s} {s['type']:6s} {s['focus']} cam {tuple(int(v) for v in s['cam0'])}->{tuple(int(v) for v in s['cam1'])}")
         return
     out = sys.argv[1]; args = sys.argv[2:]
     at = next((x.split('=')[1] for x in args if x.startswith('--at=')), None)
@@ -676,9 +1245,10 @@ def main():
     procs = [subprocess.Popen([sys.executable, __file__, '--part', str(cuts[i]), str(cuts[i + 1]), parts[i]]) for i in range(jobs)]
     for p in procs: assert p.wait() == 0
     with open(out + '.list', 'w') as fh: fh.writelines(f"file '{os.path.abspath(p)}'\n" for p in parts)
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', out + '.list', '-i', VO, '-map', '0:v', '-map', '1:a',
+    wav = out + '.mix.wav'; mix_audio(wav)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', out + '.list', '-i', wav, '-map', '0:v', '-map', '1:a',
                     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], check=True)
-    for p in parts + [out + '.list']: os.remove(p)
+    for p in parts + [out + '.list', wav]: os.remove(p)
     print('done', out)
 
 if __name__ == '__main__':

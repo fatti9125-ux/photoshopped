@@ -68,7 +68,11 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 | **Camera follows the voice** | Whoever is talking must be on screen and framed (single, or two-shot with the listener) for the whole line. Never hold on a listener while someone else speaks, and never cut to an object insert that removes the speaker during dialogue: show the insert **picture-in-picture** (round inset in an upper corner, on the side with no faces) and keep the speaker in frame. Full-screen inserts are for narration only. |
 | **Faces stay in frame** | No head or face may be cut by the frame edge, at any point in a camera move. A character is either fully in (head plus a margin) or fully out. Bodies, hands and feet may be cropped. Check the start, middle and end of every push-in or pan. |
 | **Keep changing the picture** | Don't hold one set for a whole scene. Every scene gets 2–4 locations (establishing exterior, interior, a cutaway that illustrates the narration), and long lines are split into different framings (medium → two-shot → close-up) every ~5 s. Median shot ≈ 4.5 s. |
-| **Flashbacks have their own world** | A flashback (e.g. the heroine's maika) uses a different village plate set and a warm, golden grade with a vignette, so the viewer knows at once it's another place and time. Show what the narration says about the home: a poor village hut has a mud chulha burning in the middle of the room (no heater, no gas), with the family seated around it in the fire's glow. |
+| **Flashbacks have their own world** | A flashback (e.g. the heroine's maika) uses a different village plate set (its own fields, lanes and hut), so the viewer knows at once it is another place; keep the plates ungraded. Show what the narration says about the home: a poor village hut has a mud chulha burning in the middle of the room (no heater, no gas), with the family seated around it in the fire's glow. |
+| **Show what is said** | When a line names a place, object or action, the picture shows it on that word: a named house gets a wide plate and a push-in to the door; "ye meri khaas cheez" starts close on the speaker and zooms out to reveal the object in her hand; a hidden dibbi gets a full-screen insert (whole object visible, plain light-coloured backdrop). Never a blank plate during narration. |
+| **Original plates, no casts** | Use the background painting as it is. No white/blue winter wash, no warm flashback tint. Cold is fog drifting across the painting, clouds moving, smoke and breath. |
+| **Normal sizes** | Characters are small and natural against the set: one fixed size per character, scaled by depth from the plate's horizon. Two people at the same depth are the same height (a saas is never tiny next to a giant bahu). Zoom the camera; don't enlarge people. |
+| **Face the addressee** | The speaker turns toward the person spoken to (saas → bahu, Riya → Rohan), also when handing something over. |
 | Thoughts | White cloud bubble with 3–4 trailing circles pointing to the head; bubble contains a small portrait of the person being thought about. Bubble gently bobs; thinker holds a worried face (clips 08, 10, 11, 14, 15). |
 
 ---
@@ -122,6 +126,9 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 - Seated on charpai/bench: knees forward, hands on lap; elders sit with slight forward lean.
 - Hip position never moves during a seated dialogue.
 
+- Meals are eaten on the floor: every diner (sasur too) sits cross-legged with a steaming plate of the dish in front; men's dialogue during a meal is shot in that row.
+- On a bed: sit on the mattress line (seated pose), not on the floor. Sleeping: lying under a razai, eyes closed, quilt breathing.
+
 ### 4.7 Work loops
 - **Sweeping** (clip 05, `sweep-loop_clip05.jpg`): long broom held with both hands low; body slightly bent; broom tip sweeps a pendulum arc on the ground, ≈ 0.7–1 s per stroke *(approx)*, ease-in-out at each end; camera slowly pushes in/pans with her.
 - **Raking / field sweeping** (clip 11): same arc, larger body bend, other characters stand idle watching.
@@ -140,6 +147,12 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 - **Phone call** (clip 13): phone hand held at ear for the whole shot, free hand gestures, mouth animates as 4.1; split screen as in §3.
 - **Money / object handover** (clip 14): giver extends arm fully over ~8 frames; banknote/packet is parented to the giver's hand, then re-parented to the receiver's hand on the contact frame.
 - **Thinking / concern** (clip 10, 15): hand to temple or cheek, brows knitted, eyes looking off-camera or down; thought bubble fades in over ~10 frames and bobs gently.
+
+### 4.10 Emotion and body effects
+- **Worried:** inner ends of the eyebrows lift (brow flip), eyes glisten, tears roll down in drops; hold the face 1–2 s after the line.
+- **Cold:** a fast small body shiver (≈ 11 Hz, a few pixels) while the character is outside or ill.
+- **Cough:** a forward jerk of the torso with a cough sound effect on the same frame; a doctor character explains the illness.
+- **Aroma (khushbu):** soft steam curls rising from the pot or dabba and drifting toward the listeners.
 
 ---
 
@@ -200,4 +213,7 @@ Keep the CHARACTER LOCK text **identical** (copy-paste) for every shot of that c
 - [ ] Walks: 14–15 f per step, no foot sliding, arms counter-swing.
 - [ ] Seated: hips/legs locked, only upper body animates.
 - [ ] Props held by hands stay parented (plates, broom, phone, banknote, bag).
+- [ ] Background is the original painting: no white/colour cast; fog and clouds sit inside the painting.
+- [ ] Every named object/place in the line is on screen when it is said; inserts show the whole object.
+- [ ] Sizes match the set and each other; objects rest on surfaces (pot on the counter, plate on the floor).
 - [ ] Shot length 2–12 s; reaction cuts 0.7–2.5 s; 180° rule respected.

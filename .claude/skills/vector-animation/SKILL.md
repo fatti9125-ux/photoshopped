@@ -257,11 +257,23 @@ The repo can render `.fla` character rigs in this Linux box, frame by frame, syn
 
 ### 6.4 Variety and sets
 - Define sets as background plus blocking (position, floor line, height, facing, tint) and reuse them across scenes. Mirror rigs to make characters face each other; `native` records which way each rig faces.
-- Typical scale on 3840×2160 plates: standing adults ~1350–1400 px tall with feet at y ≈ 2040–2060, seated characters ~880–900 px.
-- A summer painting becomes winter with a grade: saturation × 0.72, cool tint, haze toward the top, plus a fog layer. A flashback gets a warm grade and a vignette. A night scene gets an actor tint of (0.55, 0.6, 0.85); characters lit by a fire get a warm tint plus a flickering radial glow.
-- Props come from the rigs' own bitmaps where possible: Animate `bin/*.dat` decodes to PNG. The mud chulha and firewood in the Meera rig are reused as a free-standing burning chulha (glowing mouth, logs, two flame layers, kadhai on top, steam).
+- **One scale per character, set by the plate's perspective.** Find the horizon line `hz` of each background (where the floor lines meet). A character with feet at depth `y` is `ROLE_H[role] × (y − hz) / 0.92` tall, and every pose is scaled from that role's standing height, so the same person never changes size between shots. Characters should look *normal and small* against the room (doors, beds and stalls give the scale): a woman standing at a door is about door height × 0.85. Never enlarge a character just to fill a shot; the camera zooms instead.
+- **Use the original painting. No colour casts.** Don't grade backgrounds (no white/cool "winter" wash, no warm flashback tint, no darkening): users read it as a dirty white layer. Winter is shown *inside* the painting: world-space fog bands that drift slowly (thicker near the ground, a few soft wisps), cloud sprites moving across the sky, chimney smoke, breath. Night is the plate's own night painting; only the actors get a soft tint (0.80, 0.82, 0.95), or faces turn grey.
+- Props come from the rigs' own bitmaps where possible: Animate `bin/*.dat` decodes to PNG. The mud chulha and firewood in the Meera rig are reused as a free-standing burning chulha (glowing mouth, logs, two flame layers, kadhai on top, steam). Painted props (plates, katori, masala bowl, dibbi, kadhai, money) live in `props2.py`.
 
-### 6.5 Pipeline and costs
+### 6.5 Show what the voice says (staging rules from review)
+- **Anchor shots to phrases, not seconds.** Each beat has `at='a phrase of the line'`. The phrase's word position is mapped onto the voiced chunks of the turn (from the silence map), so the cut lands on the word. When the line names a thing ("ye meri khaas cheez", "masala", "dibbi", "kambal"), the shot changes *on that word*: start on the speaker's face, then zoom out (`move='to:ms'`) to reveal her holding it, or cut to a full-screen insert.
+- **Full-screen inserts never crop the object.** Fit the prop inside 80 % of the frame on a plain painted backdrop (the secret dibbi on light green), with a soft shadow and a slow push. Never put the insert over a character's face.
+- **Zoom to the thing that matters.** A house in the story gets a wide plate and a slow push-in to the door where the characters stand; "meera ke kamre mein ek purana kambal" frames Meera beside the kambal and pushes in on the kambal.
+- **Face the person you talk to.** For every line, set the speaker's facing toward the addressee (mirror the rig), including handing something over ("namak de diya" → saas faces Meera).
+- **Pose = what the scene says.** Eating scenes: everyone (elders too) sits on the floor with a steaming plate in front; eating is a periodic forward lean toward the plate. Sitting on a bed uses the seated pose on the mattress line, not the floor. A sleeping character lies under a razai (stand pose rotated 90°, head on the pillow, eyes closed, quilt breathing, slow "z z"). Cooking on the floor: a cross-legged figure beside the chulha.
+- **Fake floor-sit for rigs without a sit pose:** drop the standing figure so the hips sit at the floor, clip everything below, and lay a recoloured painted lap (crossed legs taken from another rig's sit pose) over the cut. It reads as cross-legged.
+- **Acting effects:** worry = inner brows lifted (warp of the brow band above the eye box) plus tears; cold = body shiver (11 Hz jitter of a few pixels plus a small rotation); illness = cough jerks with a synthesised cough mixed into the soundtrack at the same times; a new speaker (e.g. a doctor) gets its own rig or a recolour.
+- **Crowds and places that are named:** a fair is stalls *plus* 10–12 extras (sheet sprites or other rigs, hue-shifted on clothes only, never on skin or the head) and a slow pan left → right across the full plate. Fields get workers with work loops. Extras walk on and off with paths.
+- **Objects sit on surfaces.** A pot "on the thela" stands on the counter: draw the character behind the cart, then a crop of the cart from the plate itself as a foreground occluder, then the pot and stacked bowls on the counter. Customers walk in, take a bowl, eat and the money flies to the seller.
+- Run `--check` and look at one still per set before rendering; most fixes are blocking (position, depth, facing), not code.
+
+### 6.6 Pipeline and costs
 1. `fla_extract.py` the rigs, then `align_full.py script.md vo16k.wav` → `turns_full.json`.
 2. `render_full.py --plan` (shot list) and `--check` (framing audit).
 3. `--at=t1,t2,…` renders test stills; one per set/framing is a good review pass.
