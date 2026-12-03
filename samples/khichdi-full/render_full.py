@@ -206,7 +206,7 @@ SETS = {
     'court3':     dict(bg='BG02_Family_Courtyard_Day', fog=[dict(y=2000, th=300, a=0.18)],
                        actors=[A('Meera', 950, 1500, face='right'), A('Kamla Devi', 2050, 1520, face='right'), A('Riya', 2850, 1530, face='left')]),
     'riya_room':  dict(bg='BG09_Riya_Heater_Bedroom', glow=(3380, 1150, 700), actors=[A('Riya', 2700, 1460, face='right')]),
-    'kambal':     dict(bg='BG07_Meera_Bedroom_Day', actors=[A('Meera', 1560, 1430, face='right')]),
+    'kambal':     dict(bg='BG07_Meera_Bedroom_Day', actors=[A('Meera', 2500, 1430, face='right')]),
     'dine_men':   dict(bg='BG06_Family_Dining_Room',
                        actors=[A('Vikram', 1300, 1640, 'floorsit', face='right', eat=True), PR('plate', 1300, 1760, 330),
                                A('Rohan', 2050, 1660, 'floorsit', face='left', eat=True), PR('plate', 2050, 1780, 330),
@@ -381,6 +381,12 @@ def solve(shot):
     mv = shot.get('move', 'push'); w0 = cam0[2]
     if mv.startswith('to:'):                                                # zoom out / in to another framing of the same set
         c1 = solve(dict(shot, type=mv[3:], move='static', focus=shot.get('focus2', shot['focus'])))[0]
+        f2 = [a for a in actors if a['role'] in shot.get('focus2', shot['focus'])] or focus
+        for z in (1.0, 0.92, 0.85, 0.78, 0.72, 0.66, 0.60):                                  # no head may cross the edge during the move
+            for d in sorted({0.0} | {s_ * k * 0.04 * c1[2] for k in range(1, 9) for s_ in (-1, 1)}, key=abs):
+                c = (c1[0] + d, c1[1], c1[2] * z)
+                if heads_in(c, f2, 0.0) and all(not cut_heads(lerp_cam(cam0, c, u), actors) for u in np.linspace(0, 1, 13)):
+                    return cam0, c
         return cam0, c1
     cands = {'push': [0.90, 0.94, 0.97], 'pull': [1.10, 1.06, 1.03], 'static': [1.0]}.get(mv, [0.94])
     if mv in ('panL', 'panR'):
@@ -421,7 +427,7 @@ PLAN = [
          S('kitchen', 'cu', 'Meera', at='Par aakhir', dark=True, shake=0.55)),
     # ===== Scene 2: Meera's village =====
     P(4, S('khet', 'wide', c0=(1700, 1150, 3400), c1=(2140, 1150, 3400)),
-         S('hut_empty', 'wide', at='Uske ghar mein'), S('hut_empty', 'wide', at='Tha to sirf', c0=(2330, 1550, 1900), c1=(2330, 1600, 1500)),
+         S('hut_empty', 'wide', at='Uske ghar mein'), S('hut_empty', 'wide', at='Tha to sirf', c0=(2450, 1500, 2300), c1=(2600, 1550, 1900)),
          INS('masala', at='aur uski maa', bg=(130, 82, 48))),
     P(5, S('hut', 'cu', 'Maa', w=1.0), S('hut', 'two', ['Maa', 'Meera'], w=1.2), S('hut', 'mcu', 'Maa', w=1.0),
          S('hut_maa', 'cu', 'Maa', at='ye meri khaas', move='to:ms', w=1.4), INS('masala_bowl', at='bhuni hui', bg=(130, 82, 48)),
@@ -431,8 +437,8 @@ PLAN = [
     P(8, INS('dibbi', bg=GREEN, close=2.2), S('arrive', 'wide', at='Apne mayke', c0=(1920, 1080, 3840), c1=(1950, 980, 1500)),
          S('arrive', 'ms', 'Meera', at='sirf wohi')),
     # ===== Scene 3: sasural, pehli rasoi =====
-    P(9, S('court3', 'wide'), S('court3', 'two', ['Kamla Devi', 'Riya'], at='Saas Kamla'), S('riya_room', 'wide', at='Riya ke kamre', c0=(2700, 1000, 3000), c1=(2900, 1000, 2300)),
-         S('kambal', 'wide', at='Aur Meera ke kamre', c0=(2300, 1080, 3200), c1=(3120, 1010, 1100))),
+    P(9, S('court3', 'wide'), S('court3', 'two', ['Kamla Devi', 'Riya'], at='Saas Kamla'), S('riya_room', 'wide', at='Riya ke kamre', c0=(2700, 950, 3000), c1=(2900, 880, 2500)),
+         S('kambal', 'wide', at='Aur Meera ke kamre', c0=(2300, 1080, 3400), c1=(2800, 880, 2150))),
     P(10, talk('court3', ['ms', 'two'], listener='Riya')),
     P(11, talk('court3', ['ms', 'mcu'])),
     P(12, talk('court3', ['two', 'mcu'], listener='Riya')),
@@ -476,7 +482,7 @@ PLAN = [
           INS('dibbi', at='Lekin usne', bg=GREEN, lid=1.0), S('yard_hari', 'ms', 'Meera', at='Secret abhi', acts={'Meera': dict(hold=dict(kind='dibbi', fx=0.16, fy=0.47, w=0.11))})),
     # ===== Scene 6: crisis =====
     P(39, S('village12', 'wide', c0=(2300, 1250, 3300), c1=(1700, 1250, 3300)), S('thela_empty', 'wide', at='Pehli'), S('thela_empty', 'ms', 'Rohan', at='woh thele pe'),
-          S('riya_room', 'ms', 'Riya', at='Dusri'), S('riya_room', 'wide', at='Riya ke heater', c0=(2900, 1000, 2600), c1=(3200, 1050, 1800)),
+          S('riya_room', 'ms', 'Riya', at='Dusri'), S('riya_room', 'wide', at='Riya ke heater', c0=(2900, 950, 2800), c1=(3050, 900, 2300)),
           S('sick_day', 'ms', 'Hariprasad', at='Teesri', cough=[0.3, 2.0]), S('sick_doc', 'two', ['Doctor', 'Hariprasad'], at='doctor ne kaha'),
           S('sick_doc', 'ms', 'Doctor', at='unhe thand')),
     P(40, S('dining6', 'wide', w=0.5), talk('dining6', ['ms'])),
