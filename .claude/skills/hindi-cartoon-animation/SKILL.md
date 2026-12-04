@@ -128,14 +128,14 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 - Seated on charpai/bench: knees forward, hands on lap; elders sit with slight forward lean.
 - Hip position never moves during a seated dialogue.
 
-- Meals: diners whose rig has a floor-sit pose sit cross-legged on the mat with a steaming plate in front; diners whose rig only has a chair/bench sit sit on a cane mudha with the thali on a low chowki; a character with no sitting pose stands and serves (holding the pot or a thali). Use only the rig's own poses: a standing body cut at the hips with a pasted lap looks detached.
+- Meals: nobody eats standing. If any diner has no floor-sit pose, seat the whole family on chairs behind a dining table (tablecloth to the floor, plates in front of each, the pot on the table) rather than mixing standing and sitting people. A standing body cut at the hips with a pasted lap looks detached; behind a table the cut is hidden by the table top.
 - On a charpai/bed: sit on its edge with the seated pose, feet on the floor. Sleeping: lying under a razai, eyes closed, quilt breathing.
 
 ### 4.7 Work loops
 - **Sweeping** (clip 05, `sweep-loop_clip05.jpg`): long broom held with both hands low; body slightly bent; broom tip sweeps a pendulum arc on the ground, ≈ 0.7–1 s per stroke *(approx)*, ease-in-out at each end; camera slowly pushes in/pans with her.
 - **Raking / field sweeping** (clip 11): same arc, larger body bend, other characters stand idle watching.
 - **Cooking / stirring** (clip 03, 13): seated at floor stove, ladle hand loops a small circle; other hand steadies the pot; flames and steam are looping overlays on the pot.
-- **Holding dishes / serving** (clip 09): the arm is held out with the palm open and up, and the object (dibbi, pot, plate, katori) rests on the palm; the pose stays the same for the whole scene while the character talks or listens. The object is parented to the palm and never floats; anything put down rests on the floor, a chowki, a counter or the chulha.
+- **Holding dishes / serving** (clip 09): the arm is held out with the palm open and up, and the object (dibbi, pot, plate, katori) rests on the palm; the pose stays the same for the whole scene while the character talks or listens. The object sits in the middle of the palm, between the fingertips and the thumb (not on the thumb tip), sunk slightly into it, with the fingers drawn over a small object so the hand grips it. It never floats; anything put down rests on the floor, a chowki, a counter or the chulha.
 - Loops must cycle seamlessly; hold the loop while dialogue happens over it.
 
 ### 4.8 Eating — see `frame-strips/eating-hand-to-mouth_clip03.jpg`

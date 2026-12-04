@@ -22,6 +22,7 @@ for i, s in enumerate(R.SHOTS):
     for a in inview:
         m = a['mode']
         if m in ('seat', 'chair'): seat.append(f"{a['role']}:{'mudha/stool' if a.get('stool', True) and m == 'seat' else ('chair' if m == 'chair' else 'bed/charpai')}")
+        elif m == 'tablesit': seat.append(f"{a['role']}:chair at the dining table")
         elif m in ('sit', 'floorsit', 'cook'): seat.append(f"{a['role']}:floor")
         elif m == 'lie': seat.append(f"{a['role']}:bed")
         if m in ('stand', 'walk', 'dig', 'sow', 'cycle'): feet.append(f"{a['role']}:{'on floor line' if not a.get('clip_y') else 'behind sill'}")

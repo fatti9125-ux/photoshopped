@@ -1,14 +1,14 @@
 asset_type,asset_id,source,native_facing,capabilities,lip_sync,blink,horizon_y,limits,used_in
-character,Meera,fla:village_lady_2,right,stand sit cook hold,yes (talk pose mouth swap),yes,,,apology:stand; arrive:stand; bed_day:sit; bed_night:sit; court3:stand; court_ration:stand; court_simran:stand; dine_all:sit; family:stand; hut:sit; hut_maa:sit; kambal:stand; khet:stand; kitchen:cook; mela_buy:stand; mela_meera:stand; theft:lie; yard:cook; yard_conf:stand; yard_hari:stand
+character,Meera,fla:village_lady_2,right,stand sit cook hold,yes (talk pose mouth swap),yes,,,apology:stand; arrive:stand; bed_day:sit; bed_night:sit; court3:stand; court_ration:stand; court_simran:stand; dine_all:tablesit; family:stand; hut:sit; hut_maa:sit; kambal:stand; khet:stand; kitchen:cook; mela_buy:stand; mela_meera:stand; theft:lie; yard:cook; yard_conf:stand; yard_hari:stand
 character,Maa,fla:dadi,left,stand sit hold,yes (talk pose mouth swap),yes,,,hut:sit; hut_empty:sit; hut_maa:sit
-character,Kamla Devi,fla:village_lady,left,stand sit hold,yes (talk pose mouth swap),yes,,,apology:stand; arrive:stand; court3:stand; court_kr:stand; court_ration:stand; court_simran:stand; dine_all:sit; dine_taste:sit; dining6:stand; dining6_r:stand; family:stand; kamla_sleep:lie; mela_kamla:stand; riya_phone:stand; riya_wake:lie; sick_doc:stand; yard_conf:stand; yard_hari:stand
-character,Riya,fla:village_girl_2,left,stand hold,yes (talk pose mouth swap),NO blink symbol (known gap),,,court3:stand; court_kr:stand; court_ration:stand; court_simran:stand; dine_all:stand; dine_taste:stand; dining6:stand; dining6_r:stand; family:stand; kitchen_night:stand; mela_kamla:stand; mela_riya:stand; riya_cook:stand; riya_cook_smoke:stand; riya_phone:stand; riya_room:stand; riya_wake:stand; th
+character,Kamla Devi,fla:village_lady,left,stand sit hold,yes (talk pose mouth swap),yes,,,apology:stand; arrive:stand; court3:stand; court_kr:stand; court_ration:stand; court_simran:stand; dine_all:tablesit; dine_taste:tablesit; dining6:stand; dining6_r:stand; family:stand; kamla_sleep:lie; mela_kamla:stand; riya_phone:stand; riya_wake:lie; sick_doc:stand; yard_conf:stand; yard_hari:stan
+character,Riya,fla:village_girl_2,left,stand hold,yes (talk pose mouth swap),NO blink symbol (known gap),,,court3:stand; court_kr:stand; court_ration:stand; court_simran:stand; dine_all:tablesit; dine_taste:tablesit; dining6:stand; dining6_r:stand; family:stand; kitchen_night:stand; mela_kamla:stand; mela_riya:stand; riya_cook:stand; riya_cook_smoke:stand; riya_phone:stand; riya_room:stand; riya_wake:sta
 character,Simran,fla:girl_young,left,stand hold,yes (talk pose mouth swap),yes,,,court_ration:stand; court_simran:stand; dining6:stand; dining6_r:stand; family:stand
 character,Shanti,fla:village_lady_1,right,stand hold,yes (talk pose mouth swap),yes,,,chopal_pair:stand; mela_buy:stand; mela_crowd:stand; mela_meera:stand; window:stand; window_smoke:stand
 character,Neelam,fla:village_girls,left,stand hold,yes (talk pose mouth swap),yes,,,chopal_pair:stand; mela_buy:stand; mela_crowd:stand; mela_meera:stand; window:stand; window_smoke:stand
-character,Vikram,fla:young_man,left,stand seat hold,yes (talk pose mouth swap),yes,,,dine_all:seat; dine_men:seat; dine_taste:seat; dining6:stand; dining6_r:stand
-character,Rohan,fla:young_man_2,left,stand hold,yes (talk pose mouth swap),yes,,,dine_all:stand; dine_men:stand; dining6:stand; dining6_r:stand; family:stand; thela_empty:stand
-character,Hariprasad,fla:mukhiya,left,stand chair seat hold,yes (talk pose mouth swap),yes,,,dine_all:seat; dine_men:seat; dine_taste:seat; family:stand; sick_day:seat; sick_doc:seat; sick_night:seat; yard_hari:stand
+character,Vikram,fla:young_man,left,stand seat hold,yes (talk pose mouth swap),yes,,,dine_all:tablesit; dine_men:tablesit; dine_taste:tablesit; dining6:stand; dining6_r:stand
+character,Rohan,fla:young_man_2,left,stand hold,yes (talk pose mouth swap),yes,,,dine_all:tablesit; dine_men:tablesit; dining6:stand; dining6_r:stand; family:stand; thela_empty:stand
+character,Hariprasad,fla:mukhiya,left,stand chair seat hold,yes (talk pose mouth swap),yes,,,dine_all:tablesit; dine_men:tablesit; dine_taste:tablesit; family:stand; sick_day:seat; sick_doc:seat; sick_night:seat; yard_hari:stand
 character,Doctor,fla:village_teacher,left,stand,yes (talk pose mouth swap),yes,,,sick_doc:stand
 character,Kisan,fla:village_man,right,stand,no talk pose,yes,,crowd only; never framed,khet:stand; mela_buy:stand; mela_crowd:stand
 character,Gopal,fla:village_man_2,left,stand dig hold,no talk pose,yes,,crowd only; never framed,khet:dig; mela_buy:stand; mela_crowd:stand
@@ -39,6 +39,8 @@ background,BG14_Winter_Food_Mela,story/bgs or drive_bgs (3840x2160),,,,,836,,mel
 prop,chulha,props2.py (drawn) / FLA library,,,,,,,hut; hut_empty; hut_maa; yard_conf; yard_hari
 prop,masala_bowl,props2.py (drawn) / FLA library,,,,,,,hut_maa
 prop,dibbi,props2.py (drawn) / FLA library,,,,,,,apology; arrive; kitchen_night; riya_cook; theft
+prop,dining_chair,props2.py (drawn) / FLA library,,,,,,,dine_all; dine_men; dine_taste
+prop,dining_table (tablecloth to the floor),props2.py (drawn) / FLA library,,,,,,,dine_all; dine_men; dine_taste
 prop,plate,props2.py (drawn) / FLA library,,,,,,,dine_all; dine_men; mela_crowd
 prop,dabba,props2.py (drawn) / FLA library,,,,,,,dine_all; dine_men; dine_taste; mela_buy; mela_meera
 prop,sack_bajra,props2.py (drawn) / FLA library,,,,,,,court_ration

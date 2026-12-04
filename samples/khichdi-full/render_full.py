@@ -168,6 +168,7 @@ def state_png(rig, pose, frame, mouth, eye):
 
 # ---------------- staging ----------------
 NIGHT = (0.80, 0.82, 0.95); FIRE = (0.95, 0.80, 0.70)
+SEAT_DROP = 0.22               # sitting on a chair at a table: the standing figure drops so its hips are at seat height
 HIP, LAP = 0.47, 0.07           # floor sitting: hip height of a standing figure, lap height (fractions of standing height)
 def A(role, x, floor, mode='stand', face=None, **kw): return dict(role=role, x=x, floor=floor, mode=mode, face=face, **kw)
 def PR(kind, x, y, w, **kw): return dict(role='_prop', kind=kind, x=x, floor=y, w=w, **kw)
@@ -175,7 +176,7 @@ def X(src, x, floor, **kw): return dict(role='_extra', src=src, x=x, floor=floor
 def chulha(x, y, w): return dict(role='_chulha', x=x, floor=y, w=w, z=y - 1)
 
 def facing(a): return a.get('face') or CAST[a['role']]['native']
-def poses_of(a): c = CAST[a['role']]; return c['stand'] if a['mode'] in ('floorsit', 'lie') else c[a['mode']]
+def poses_of(a): c = CAST[a['role']]; return c['stand'] if a['mode'] in ('floorsit', 'lie', 'tablesit') else c[a['mode']]
 
 def kpx(a, pose):
     """world px per pose px: the standing pose sets the scale for every pose of the character"""
@@ -184,6 +185,7 @@ def kpx(a, pose):
 
 def feet_y(a):
     """world y of the pose's feet anchor (floor sitting drops the standing figure so its hips sit on the floor)"""
+    if a['mode'] == 'tablesit': return a['floor'] + SEAT_DROP * a['H']
     return a['floor'] + (HIP - 0.08) * a['H'] if a['mode'] == 'floorsit' else a['floor']
 
 def boxes(a):
@@ -238,6 +240,21 @@ HZ = {'BG01_Family_Kitchen_Day': 912, 'BG13_Family_Kitchen_Night': 912, 'BG02_Fa
 
 GROUND_FOG = dict(y=1950, th=420, a=0.30)
 # ---------------- sets ----------------
+def dining(seats, items, x0=640, x1=3200, back=1520, front=1760, bg='BG06_Family_Dining_Room'):
+    """a family meal at a dining table: everyone sits on a chair behind the table (nobody eats standing), a tablecloth
+    reaches the floor in front, the plates, the pot and the serving dish stand on the table top.
+    seats: (role, x, face, extra kw); items: (kind, x, width as a fraction of a seated person's height)"""
+    hz = HZ[bg]; Hb = (back - hz) / 0.92; Hf = (front - hz) / 0.92
+    ytb, ytf = back - 0.45 * Hb, front - 0.45 * Hf; fl = back - 40; Hs = (fl - hz) / 0.92
+    acts = []
+    for role, x, face, kw in seats:
+        acts.append(dict(role='_chair', x=x, floor=fl, H=Hs, z=fl - 1))
+        acts.append(A(role, x, fl, 'tablesit', face=face, clip_y=ytb + 6, shadow=False, **kw))
+    acts.append(dict(role='_dtable', x0=x0, x1=x1, back=back, front=front, ytb=ytb, ytf=ytf, floor=front, z=front, H=Hf))
+    for k, (kind, x, w) in enumerate(items):
+        acts.append(PR(kind, x, ytf - 0.30 * (ytf - ytb), w * Hs, z=front + 1 + k, steam=kind == 'dabba'))
+    return acts
+
 BEDQ = dict(color=(160, 32, 44), trim=(236, 186, 70))                 # razai drawn over a sleeper
 SETS = {
     # ===== scene 1 =====
@@ -266,17 +283,16 @@ SETS = {
                        actors=[A('Meera', 950, 1500, face='right'), A('Kamla Devi', 2050, 1520, face='right'), A('Riya', 2850, 1530, face='left')]),
     'riya_room':  dict(bg='BG09_Riya_Heater_Bedroom', glow=(3380, 1150, 700), actors=[A('Riya', 2700, 1460, face='right')]),
     'kambal':     dict(bg='BG07_Meera_Bedroom_Day', actors=[A('Meera', 2500, 1430, face='right')]),
+    # the plates come first, in seat order: P19 empties the first one (Hariprasad's thali)
     'dine_men':   dict(bg='BG06_Family_Dining_Room',
-                       actors=[A('Vikram', 1250, 1660, 'seat', face='right', eat=True, table='plate'),
-                               A('Rohan', 2050, 1560, face='left', hold=dict(kind='dabba', w=0.17, steam=True)),
-                               A('Hariprasad', 2850, 1660, 'seat', face='left', eat=True, table='plate')]),
+                       actors=dining([('Vikram', 1250, 'right', dict(eat=True)), ('Rohan', 1950, 'left', {}), ('Hariprasad', 2650, 'left', dict(eat=True))],
+                                     [('plate', 1250, 0.26), ('plate', 2650, 0.26), ('dabba', 1950, 0.17)], x0=900, x1=2980)),
     'dine_all':   dict(bg='BG06_Family_Dining_Room',
-                       actors=[A('Hariprasad', 520, 1680, 'seat', face='right', eat=True, table='plate'),
-                               A('Vikram', 1150, 1680, 'seat', face='right', eat=True, table='plate'),
-                               A('Rohan', 1720, 1540, face='right', hold=dict(kind='dabba', w=0.17, steam=True)),
-                               A('Kamla Devi', 2330, 1660, 'sit', face='right', eat=True), PR('plate', 2560, 1760, 300),
-                               A('Riya', 2980, 1580, face='left', hold=dict(kind='plate', w=0.22)),
-                               A('Meera', 3480, 1660, 'sit', face='left'), PR('plate', 3260, 1770, 290)]),
+                       actors=dining([('Hariprasad', 860, 'right', dict(eat=True)), ('Vikram', 1280, 'right', dict(eat=True)),
+                                      ('Rohan', 1700, 'right', {}), ('Kamla Devi', 2160, 'right', dict(eat=True)),
+                                      ('Riya', 2600, 'left', {}), ('Meera', 3020, 'left', {})],
+                                     [('plate', 860, 0.25), ('plate', 1280, 0.25), ('plate', 1700, 0.25), ('plate', 2160, 0.25),
+                                      ('plate', 2600, 0.25), ('plate', 3020, 0.25), ('dabba', 1920, 0.16)], x0=600, x1=3260)),
     # ===== scene 4 =====
     'court_ration': dict(bg='BG02_Family_Courtyard_Day',
                        actors=[A('Meera', 750, 1500, face='right'), A('Kamla Devi', 1650, 1510, face='right'), A('Riya', 2450, 1520, face='left'),
@@ -323,10 +339,10 @@ SETS = {
     'riya_cook_smoke': dict(bg='BG13_Family_Kitchen_Night', glow=(3250, 1250, 800), blacksmoke=[(3150, 1050, 120), (2300, 800, 300)],
                        actors=[dict(role='_hearth', x=3150, floor=1300, z=1300, holes=[(3155, 1328), (3410, 1328)], fw=95, kadhai=(3165, 1170, 300), burnt=True), A('Riya', 2720, 1700, face='right')]),
     'dine_taste': dict(bg='BG06_Family_Dining_Room',
-                       actors=[A('Hariprasad', 700, 1680, 'seat', face='right', eat=True, table='plate_burnt'),
-                               A('Vikram', 1400, 1680, 'seat', face='right', table='plate_burnt'),
-                               A('Kamla Devi', 2150, 1660, 'sit', face='right'), PR('plate_burnt', 2380, 1760, 300),
-                               A('Riya', 2900, 1590, face='left', hold=dict(kind='dabba', w=0.17))]),
+                       actors=dining([('Hariprasad', 1000, 'right', dict(eat=True)), ('Vikram', 1500, 'right', {}),
+                                      ('Kamla Devi', 2100, 'right', {}), ('Riya', 2650, 'left', {})],
+                                     [('plate_burnt', 1000, 0.26), ('plate_burnt', 1500, 0.26), ('plate_burnt', 2100, 0.26), ('dabba', 2650, 0.17)],
+                                     x0=720, x1=2950)),
     'window_smoke': dict(bg='BG04_Neighbor_Window_Exterior', blacksmoke=[(3500, 900, 140)],
                        actors=[A('Shanti', 1000, 1600, clip_y=1112, shadow=False, z=0), A('Neelam', 2500, 1720, face='left', z=1)]),
     'court_simran': dict(bg='BG02_Family_Courtyard_Day', actors=[A('Kamla Devi', 1100, 1510, face='right'), A('Riya', 1800, 1520, face='right'),
@@ -863,17 +879,31 @@ _PTS = {}
 def _mask(path):
     a = np.asarray(Image.open(path).getchannel('A')) > 128; rows = np.where(a.any(1))[0]; return a, rows.min(), rows.max()
 
-def palm_point(path, native):
-    """where a held object rests on the open hand of an arm-out pose: (x, y) in pose pixels (unflipped image)"""
-    k = ('palm', path)
+def palm_grip(path, native):
+    """where a held object sits in the open hand of an arm-out pose, in pose pixels of the unflipped image: the rest point
+    (x, y) is the lowest point of the hand's top outline between the fingertips and the thumb (the cupped palm, not the
+    thumb tip), and rect is the hand (fingers + thumb) that is drawn again in front of the object so the hand grips it"""
+    k = ('grip', path)
     if k not in _PTS:
-        a, top, bot = _mask(path); h = bot - top; r0 = top + int(0.25 * h)
-        band = a[r0:top + int(0.70 * h)]; cols = np.where(band.any(0))[0]
-        if native == 'left': ext = cols.min(); px = ext + 0.04 * h
-        else: ext = cols.max(); px = ext - 0.04 * h
-        sub = band[:, max(0, int(px - 0.012 * h)):int(px + 0.012 * h) + 1]; r = np.where(sub.any(1))[0]
-        _PTS[k] = (float(px), float(r0 + (r.min() if len(r) else 0)))
+        a, top, bot = _mask(path); h = bot - top; r0, r1 = top + int(0.25 * h), top + int(0.70 * h)
+        band = a[r0:r1]; cols = np.where(band.any(0))[0]
+        sg = 1 if native == 'left' else -1; ext = cols.min() if native == 'left' else cols.max()
+        def top_at(d):
+            c = int(round(ext + sg * d)); col = band[:, c] if 0 <= c < a.shape[1] else np.zeros(1, bool); r = np.where(col)[0]
+            return (r0 + r.min()) if len(r) else None
+        ds = np.arange(0.0, 0.085 * h, 1.0); tops = [top_at(d) for d in ds]
+        th = [(t_, d) for t_, d in zip(tops, ds) if t_ is not None and 0.02 * h <= d <= 0.075 * h]
+        thumb_y, thumb_d = min(th) if th else (r0, 0.05 * h)
+        mid = (0.012 * h + thumb_d) / 2                                   # the middle of the palm, between fingertips and thumb
+        va = [(t_, d) for t_, d in zip(tops, ds) if t_ is not None and abs(d - mid) <= 0.012 * h]
+        rest_y, rest_d = (max(t_ for t_, _ in va), mid) if va else (thumb_y, thumb_d * 0.6)
+        x_tip, x_th = ext, ext + sg * (thumb_d + 0.02 * h)
+        rect = (min(x_tip, x_th) - 4, thumb_y - 6, max(x_tip, x_th) + 4, rest_y + 0.035 * h)
+        _PTS[k] = (float(ext + sg * rest_d), float(rest_y), tuple(float(v) for v in rect))
     return _PTS[k]
+
+def palm_point(path, native):
+    x, y, _ = palm_grip(path, native); return x, y
 
 def seat_point(path, native):
     """under the hips of a sitting pose (where the stool's top is): (x, y) in pose pixels (unflipped image)"""
@@ -886,6 +916,63 @@ def seat_point(path, native):
         col = a[top:top + int(0.80 * h), int(cx)]; r = np.where(col)[0]
         _PTS[k] = (float(cx), float(top + (r.max() if len(r) else 0.6 * h)))
     return _PTS[k]
+
+WSS = 2.0                                                              # world-space props are drawn at 2 px per world px
+WOOD, WOOD_D, WOOD_L, INK = (146, 88, 44), (108, 62, 30), (178, 116, 62), (58, 32, 16)
+CLOTH, CLOTH_D, CLOTH_L, BORDER = (238, 226, 198), (214, 198, 166), (248, 240, 220), (150, 34, 40)
+
+def dining_chair(a):
+    """the back of a wooden village dining chair seen from the front (the seat and legs are hidden by the table):
+    two posts with turned knobs, a curved top rail and a lower slat. Returns (image, dx, dy) of its top left corner
+    relative to (x, floor)"""
+    H = a['H']; k = WSS; w, top = 0.36 * H, 0.70 * H; pw, lw = 0.05 * H, max(2.0, 0.006 * H * k)
+    W, Hh = int((w + 0.08 * H) * k), int(top * k)
+    im = Image.new('RGBA', (W, Hh), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    cx = W / 2; X = lambda v: cx + v * k; Y = lambda v: (top - v) * k            # v: height above the floor
+    for sx in (-1, 1):                                                      # posts from the floor to the knob
+        px = X(sx * (w / 2 - pw / 2))
+        d.rounded_rectangle([px - pw * k / 2, Y(0.64 * H), px + pw * k / 2, Y(0.0)], radius=pw * k * 0.3, fill=WOOD, outline=INK, width=int(lw))
+        d.rectangle([px - pw * k / 2 + lw, Y(0.64 * H), px - pw * k / 6, Y(0.0) - lw], fill=WOOD_L)
+        r = 0.032 * H * k; d.ellipse([px - r, Y(0.66 * H) - r * 1.2, px + r, Y(0.66 * H) + r * 0.8], fill=WOOD, outline=INK, width=int(lw))
+        d.ellipse([px - r * 0.45, Y(0.66 * H) - r * 0.8, px, Y(0.66 * H) - r * 0.2], fill=WOOD_L)
+    for (yt, hh, bow) in ((0.62 * H, 0.085 * H, 0.025 * H), (0.47 * H, 0.045 * H, 0.012 * H)):   # top rail and slat, bowed
+        xs = np.linspace(-w / 2 + pw * 0.6, w / 2 - pw * 0.6, 24)
+        up = [(X(x), Y(yt + bow * (1 - (2 * x / w) ** 2))) for x in xs]; dn = [(X(x), Y(yt - hh + bow * (1 - (2 * x / w) ** 2))) for x in xs[::-1]]
+        d.polygon(up + dn, fill=WOOD, outline=INK, width=int(lw))
+        d.line([(X(x), Y(yt - hh * 0.75 + bow * (1 - (2 * x / w) ** 2))) for x in xs], fill=WOOD_D, width=int(lw * 1.5))
+    d.rectangle([X(-w / 2), Y(0.29 * H), X(w / 2), Y(0.25 * H)], fill=WOOD_D, outline=INK, width=int(lw))     # seat edge
+    return im, -W / 2 / k, -top
+
+def dining_table(a):
+    """a dining table under a tablecloth that reaches the floor, seen from the front and a little above: the cloth top
+    (a trapezoid, the front edge closer), a front drape with soft folds and a maroon border, the side drapes. Returns
+    (image, world x, world y) of its top left corner"""
+    k = WSS; H = a['H']; xb0, xb1, ytb, ytf, back, front = a['x0'], a['x1'], a['ytb'], a['ytf'], a['back'], a['front']
+    fl = 0.035 * (xb1 - xb0); xf0, xf1 = xb0 - fl, xb1 + fl; hem_f, hem_b = front - 0.012 * H, back - 0.012 * H
+    wx, wy = xf0 - 0.05 * H, ytb - 0.02 * H; W, Hh = int((xf1 - xf0 + 0.10 * H) * k), int((front + 0.06 * H - wy) * k)
+    im = Image.new('RGBA', (W, Hh), (0, 0, 0, 0)); P = lambda x, y: ((x - wx) * k, (y - wy) * k); lw = max(2, int(0.005 * H * k))
+    sh = Image.new('L', (W, Hh), 0); ImageDraw.Draw(sh).ellipse([*P(xf0 - 0.02 * H, front - 0.035 * H), *P(xf1 + 0.02 * H, front + 0.03 * H)], fill=110)
+    im.paste((40, 22, 10, 255), (0, 0), sh.filter(ImageFilter.GaussianBlur(0.02 * H * k)))
+    d = ImageDraw.Draw(im)
+    def hem(xa, xb, y, n=14, amp=0.010 * H):                              # a softly scalloped lower edge, right to left
+        xs = np.linspace(xb, xa, n * 8); return [P(x, y + amp * abs(math.sin(math.pi * (x - xa) / ((xb - xa) / n)))) for x in xs]
+    for (xb_, xf_) in ((xb0, xf0), (xb1, xf1)):                            # side drapes, in shade
+        d.polygon([P(xb_, ytb), P(xf_, ytf), P(xf_, hem_f), P(xb_, hem_b)], fill=CLOTH_D, outline=INK, width=lw)
+    front_poly = [P(xf0, ytf), P(xf1, ytf)] + hem(xf0, xf1, hem_f)
+    d.polygon(front_poly, fill=CLOTH)
+    fold = Image.new('RGBA', im.size, (0, 0, 0, 0)); fd = ImageDraw.Draw(fold)     # soft vertical folds
+    n = max(6, int((xf1 - xf0) / (0.11 * H)))
+    for j in range(n):
+        x = xf0 + (j + 0.5) * (xf1 - xf0) / n
+        fd.polygon([P(x - 0.010 * H, ytf + 0.03 * H), P(x + 0.010 * H, ytf + 0.03 * H), P(x + 0.022 * H, hem_f), P(x - 0.022 * H, hem_f)], fill=CLOTH_D + (150,))
+    fold = fold.filter(ImageFilter.GaussianBlur(0.012 * H * k)); mask = Image.new('L', im.size, 0); ImageDraw.Draw(mask).polygon(front_poly, fill=255)
+    im.paste(Image.alpha_composite(im, fold), (0, 0), mask); d = ImageDraw.Draw(im)
+    bt = 0.045 * H                                                          # maroon border above the hem, a thin line under the edge
+    d.polygon([P(xf0, hem_f - bt - 0.02 * H), P(xf1, hem_f - bt - 0.02 * H)] + hem(xf0, xf1, hem_f - 0.02 * H, amp=0.006 * H), fill=BORDER)
+    d.line([P(xf0, ytf + 0.035 * H), P(xf1, ytf + 0.035 * H)], fill=BORDER, width=int(lw * 2))
+    d.polygon(front_poly, outline=INK, width=lw)
+    d.polygon([P(xb0, ytb), P(xb1, ytb), P(xf1, ytf), P(xf0, ytf)], fill=CLOTH_L, outline=INK, width=lw)     # the top
+    return im, wx, wy
 
 def recolor(im, deg):
     """rotate the hue of clothes (saturated, non-skin pixels) so an extra does not look like a cast member"""
@@ -914,6 +1001,14 @@ class Full(Story):
     def _paste(canvas, spr, ox0, oy0):
         if ox0 >= canvas.width or oy0 >= canvas.height or ox0 + spr.width <= 0 or oy0 + spr.height <= 0: return
         canvas.alpha_composite(spr.crop((max(0, -ox0), max(0, -oy0), spr.width, spr.height)), dest=(max(0, ox0), max(0, oy0)))
+
+    def _paste_world(self, canvas, wim, wx, wy, x0, y0, Z):
+        """paste an image drawn in world space at WSS pixels per world px, its top left corner at world (wx, wy)"""
+        k = Z / WSS; L, T = (wx - x0) * Z, (wy - y0) * Z; R, B = L + wim.width * k, T + wim.height * k
+        ox0, oy0, ox1, oy1 = max(0, math.ceil(L)), max(0, math.ceil(T)), min(OW, math.floor(R)), min(OH, math.floor(B))
+        if ox1 <= ox0 or oy1 <= oy0: return
+        spr = wim.resize((ox1 - ox0, oy1 - oy0), Image.LANCZOS, box=((ox0 - L) / k, (oy0 - T) / k, (ox1 - L) / k, (oy1 - T) / k))
+        canvas.alpha_composite(spr, dest=(ox0, oy0))
 
     def shot_at(self, t): return next(s for s in SHOTS if s['t0'] <= t < s['t1'] or s is SHOTS[-1])
 
@@ -1103,6 +1198,10 @@ class Full(Story):
                 self._paste(canvas, crop.convert('RGBA'), int(round(ox0)), int(round(oy0)))
             return
         if r == '_hearth': return self.draw_hearth(canvas, a, t, x0, y0, Z)
+        if r in ('_chair', '_dtable'):
+            key = (r, a['H'], a.get('x1', 0) - a.get('x0', 0), a.get('ytb'), a.get('ytf'))
+            if key not in self.cache: self.cache[key] = (dining_chair if r == '_chair' else dining_table)(a)
+            wim, wx, wy = self.cache[key]; return self._paste_world(canvas, wim, a['x'] + wx if r == '_chair' else wx, a['floor'] + wy if r == '_chair' else wy, x0, y0, Z)
         a = live(a, t)
         if a is None: return
         if a['mode'] == 'lie': return self.draw_lying(canvas, a, f, t, x0, y0, Z)
@@ -1168,11 +1267,19 @@ class Full(Story):
             r_ = 0.016 * H * Z; d.ellipse([ex + 0.01 * H * Z - r_, ey + 0.08 * H * Z - r_, ex + 0.01 * H * Z + r_, ey + 0.08 * H * Z + r_], fill=(200, 202, 210), outline=(40, 40, 46))
         hp = holding(a, t)
         if hp and 'hold' in c and pose == c['hold'][0]:            # the object rests on the open palm of the arm-out pose
-            px, py = palm_point(spath, c['native'])
-            if flip: px = im.width - px
+            px, py, rc = palm_grip(spath, c['native'])
+            if flip: px = im.width - px; rc = (im.width - rc[2], rc[1], im.width - rc[0], rc[3])
             wx, wy = x0 + (L + px * s) / Z, y0 + (Tt + py * s) / Z
-            self.draw_prop(canvas, dict(role='_prop', kind=hp['kind'], x=wx, floor=wy + hp.get('sink', 0.012) * H, w=hp.get('w', 0.10) * H,
+            self.draw_prop(canvas, dict(role='_prop', kind=hp['kind'], x=wx, floor=wy + hp.get('sink', 0.022) * H, w=hp.get('w', 0.10) * H,
                                         steam=hp.get('steam'), shadow=False), t, x0, y0, Z)
+            if not ang and hp.get('w', 0.10) <= 0.11:              # a small object: fingers and thumb in front, the hand grips it
+                bx0, by0 = max(0, int(L + rc[0] * s) - ox0), max(0, int(Tt + rc[1] * s) - oy0)
+                bx1, by1 = min(spr.width, int(L + rc[2] * s) - ox0 + 1), min(spr.height, int(Tt + rc[3] * s) - oy0 + 1)
+                if bx1 - bx0 > 4 and by1 > by0:
+                    hand = spr.crop((bx0, by0, bx1, by1)); n = hand.width; fw = max(2, int(n * 0.35))
+                    ramp = np.clip(np.arange(n) / fw, 0, 1) if (facing(a) == 'right') else np.clip((n - 1 - np.arange(n)) / fw, 0, 1)
+                    al = (np.asarray(hand.getchannel('A')).astype(np.float32) * ramp[None, :]).astype(np.uint8)
+                    hand.putalpha(Image.fromarray(al)); self._paste(canvas, hand, ox0 + bx0, oy0 + by0)
         elif hp: self.held(canvas, a, dict(dict(fx=0.17, fy=0.50), **hp), t, x0, y0, Z)
         if a.get('table'):                                          # a low chowki in front of a seated eater with his thali on it
             cw = 0.40 * H; cxw = X_ + fwd * 0.10 * H; cfl = a['floor'] + 0.05 * H

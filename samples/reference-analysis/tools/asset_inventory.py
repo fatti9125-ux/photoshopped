@@ -11,6 +11,8 @@ for name, s in R.SETS.items():
         if a.get('hold'): props[a['hold'].get('kind', 'hold')].add(name)
         if a.get('table'): props[a['table']].add(name)
         if a['role'] == '_chulha': props['chulha'].add(name)
+        if a['role'] == '_dtable': props['dining_table (tablecloth to the floor)'].add(name)
+        if a['role'] == '_chair': props['dining_chair'].add(name)
 for role, c in R.CAST.items():
     modes = [k for k in R.POSE_KINDS if c.get(k)] + (['hold'] if c.get('hold') else [])
     rows.append(dict(asset_type='character', asset_id=role, source=f"fla:{c['rig']}", native_facing=c['native'],
