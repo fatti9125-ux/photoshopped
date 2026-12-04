@@ -44,7 +44,7 @@ class Story:
     def frame(self, f):
         t = self.cfg.T0 + f / FPS
         shot = next(s for s in self.cfg.SHOTS if s['t0'] <= t < s['t1'] or s is self.cfg.SHOTS[-1])
-        u = smooth((t - shot['t0']) / max(1e-6, shot['t1'] - shot['t0']))
+        u = getattr(self.cfg, 'EASE', smooth)((t - shot['t0']) / max(1e-6, shot['t1'] - shot['t0']))   # a story may run its camera linearly
         cx = shot['cam0'][0] + (shot['cam1'][0] - shot['cam0'][0]) * u
         cy = shot['cam0'][1] + (shot['cam1'][1] - shot['cam0'][1]) * u
         cw = shot['cam0'][2] + (shot['cam1'][2] - shot['cam0'][2]) * u

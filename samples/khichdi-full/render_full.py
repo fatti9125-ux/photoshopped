@@ -378,13 +378,16 @@ def thela_actors(bases):
     return acts
 
 # ---------------- camera solver ----------------
-VIEW = {'cu': (3.0, 0.40), 'mcu': (4.3, 0.33), 'ms': (6.4, 0.27)}
+# frame height in head heights, head-centre height from the top. Measured on the reference (49 clips, 2026-12): dialogue
+# singles are centred, head 0.35-0.53 of the frame height with the hair 0.10-0.16 below the top; a true close-up ~0.62.
+VIEW = {'cu': (1.65, 0.38), 'mcu': (2.5, 0.32), 'ms': (3.5, 0.27)}
 M_EDGE = 0.05
 def view_rect(cam):
     cx, cy, w = cam; w = min(w, 3840.0); h = w * 9 / 16
     x0 = min(max(0.0, cx - w / 2), 3840 - w); y0 = min(max(0.0, cy - h / 2), 2160 - h)
     return (x0, y0, x0 + w, y0 + h)
 
+def lin(t): return min(1.0, max(0.0, t))       # camera moves run at one constant rate, no ease (as in the reference)
 def lerp_cam(c0, c1, u): return tuple(a + (b - a) * u for a, b in zip(c0, c1))
 
 def cut_heads(cam, actors, strict=False):
@@ -411,15 +414,11 @@ def heads_in(cam, actors, margin):
     return True
 
 def auto_move(shot, focus):
-    """vary the camera: short shots barely move, two-shots drift toward the speaker, singles alternate a push with a
-    drift into the side the character looks at, close-ups creep in, an establishing wide pushes in"""
-    dur = shot.get('t1', 9) - shot.get('t0', 0); kind = shot['type']; k = int(shot.get('t0', 0) * 7) % 3
-    if dur < 2.2: return 'gentle'
-    if kind == 'two' and len(focus) > 1:
-        return 'truckL' if boxes(focus[0])[0][0] < boxes(focus[1])[0][0] else 'truckR'
-    if kind == 'cu': return 'creep'
-    if kind in ('ms', 'mcu') and focus and k == 0: return 'truckR' if facing(focus[0]) == 'right' else 'truckL'
-    if kind == 'wide' and k == 1: return 'truckR' if shot.get('t0', 0) % 2 < 1 else 'truckL'
+    """the reference's grammar: dialogue singles hold still (all 24 singles in S13-S20 are static); wides and two-shots
+    move at one constant slow rate - an establishing wide pushes in, a two-shot pushes in or (every other one) pulls out"""
+    dur = shot.get('t1', 9) - shot.get('t0', 0); kind = shot['type']
+    if kind in ('cu', 'mcu', 'ms') or dur < 2.0: return 'static'
+    if kind == 'two': return 'pull' if int(shot.get('t0', 0) * 7) % 2 else 'push'
     return 'push'
 
 def solve(shot):
@@ -433,10 +432,10 @@ def solve(shot):
         U = [min(b[0] for b in hbs), min(b[1] for b in hbs), max(b[2] for b in hbs), max(b[3] for b in hbs)]
         if kind in VIEW:
             nh, hy = VIEW[kind]; vh = hh * nh; w = vh * 16 / 9
-            cx = (U[0] + U[2]) / 2 + (0.10 * w if facing(focus[0]) == 'right' else -0.10 * w) * (len(focus) == 1)
+            cx = (U[0] + U[2]) / 2 + (0.03 * w if facing(focus[0]) == 'right' else -0.03 * w) * (len(focus) == 1)
             cy = (U[1] + U[3]) / 2 + vh * (0.5 - hy)
         else:
-            w = max(hh * 6.2 * 16 / 9, (U[2] - U[0]) * 1.45); vh = w * 9 / 16
+            w = max(hh * 5.0 * 16 / 9, (U[2] - U[0]) * 1.45); vh = w * 9 / 16
             cx = (U[0] + U[2]) / 2; cy = U[1] + vh * (0.5 - 0.17)
         cam0 = (cx, cy, min(w, 3840))
     if kind == 'insert': return cam0, cam0
@@ -462,7 +461,7 @@ def solve(shot):
       if not cut_heads(cam0, actors, strict) or not strict: break
       strict = False; actors = [a for a in shot['actors'] if is_cam(a)]          # cannot frame it clean: only heads must stay whole
     if kind in VIEW and focus:                                              # headroom: the top of the framed head near the top
-        lim = {'cu': 0.10, 'mcu': 0.13, 'ms': 0.18}[kind]
+        lim = {'cu': 0.08, 'mcu': 0.13, 'ms': 0.15}[kind]
         for _ in range(12):
             x0, y0, x1, y1 = view_rect(cam0); vh = y1 - y0; top = min(boxes(a)[0][1] for a in focus)
             if (top - y0) / vh <= lim + 0.02: break
@@ -480,7 +479,9 @@ def solve(shot):
                 if heads_in(c, f2, 0.0) and all(not cut_heads(lerp_cam(cam0, c, u), actors, strict) for u in np.linspace(0, 1, 13)):
                     return cam0, c
         return cam0, c1
-    cands = {'push': [0.90, 0.94, 0.97], 'pull': [1.10, 1.06, 1.03], 'static': [1.0], 'gentle': [0.97, 0.985], 'creep': [0.93, 0.96]}.get(mv, [0.94])
+    dur = max(1.0, shot.get('t1', 9) - shot.get('t0', 0))            # constant rate in %/s, as measured (pushes 0.6-3 %/s)
+    cands = {'push': [max(0.80, 1 - r * dur) for r in (0.018, 0.012, 0.007)], 'pull': [min(1.22, 1 + r * dur) for r in (0.014, 0.009, 0.005)],
+             'static': [1.0], 'gentle': [0.97, 0.985], 'creep': [0.93, 0.96]}.get(mv, [0.94])
     if mv in ('panL', 'panR'):
         s = -1 if mv == 'panL' else 1; cands1 = [(cam0[0] + s * w0 * f, cam0[1], w0) for f in (0.08, 0.05, 0.03)]
     elif mv in ('truckL', 'truckR'):                                        # slow sideways drift with a slight push
@@ -524,7 +525,7 @@ PLAN = [
          S('hut_empty', 'wide', at='Uske ghar mein'), S('hut_empty', 'wide', at='Tha to sirf', c0=(2450, 1500, 2300), c1=(2600, 1550, 1900)),
          INS('masala', at='aur uski maa', bg=(130, 82, 48))),
     P(5, S('hut', 'cu', 'Maa', w=1.0), S('hut', 'two', ['Maa', 'Meera'], w=1.2), S('hut', 'mcu', 'Maa', w=1.0),
-         S('hut_maa', 'cu', 'Maa', at='ye meri khaas', move='to:ms', w=1.4), INS('masala_bowl', at='bhuni hui', bg=(130, 82, 48)),
+         S('hut_maa', 'cu', 'Maa', at='ye meri khaas', w=1.4), INS('masala_bowl', at='bhuni hui', bg=(130, 82, 48)),
          S('hut_maa', 'two', ['Maa', 'Meera'], at='Bas. Ye masala'), S('hut_maa', 'mcu', 'Maa', at='aur thand kabhi')),
     P(6, talk('hut_maa', ['ms', 'two'], listener='Maa')),
     P(7, talk('hut_maa', ['mcu', 'two', 'cu'], listener='Meera')),
@@ -541,7 +542,7 @@ PLAN = [
     P(15, talk('dine_men', ['two'], listener='Vikram')),
     P(16, talk('dine_men', ['mcu', 'ms'])),
     P(17, S('dine_all', 'wide', w=0.7), talk('dine_all', ['ms', 'two', 'mcu'], listener='Riya')),
-    P(18, talk('dine_all', ['ms', 'two'], listener='Meera')),
+    P(18, talk('dine_all', ['ms', 'two'], listener='Meera', faces={'Riya': 'right'})),
     P(19, S('dine_all', 'ms', 'Meera'), INS('dibbi', at='Usne apni dibbi', bg=GREEN, close=1.2),
           S('dine_all', 'ms', 'Hariprasad', at='Lekin sasur', acts={'Hariprasad': dict(eat=False)}, plates={0: 'plate_empty'}),
           S('dine_all', 'cu', 'Hariprasad', at='Aur unki aankhon', acts={'Hariprasad': dict(eat=False)}, plates={0: 'plate_empty'})),
@@ -645,6 +646,7 @@ def two_gap(sh):
     hb = sorted((boxes(a)[0] for a in fa), key=lambda b: b[0]); x0, _, x1, _ = view_rect(sh['cam0'])
     return max(0.0, hb[1][0] - hb[0][2]) / (x1 - x0)
 
+USE_OTS = False      # the reference never uses over-the-shoulder or foreground-listener framings (checked in all 37 S clips)
 def make_ots(sh, S_, L_):
     """over-the-shoulder: the speaker in a medium close-up on one third, the listener cheated large into the near
     foreground on the other side (head and shoulder in frame, soft and a little darker). Standing listeners only."""
@@ -692,6 +694,8 @@ def resolve_beats(i, beats, a, b):
         for k, wv in zip(range(f0, f1), ws): st[k] = t; t += (t1 - t0) * wv / tot
     return [(st[k], st[k + 1]) for k in range(len(beats))]
 
+MAX_ZOOM = 0.04      # 4 %/s: the reference's wides push at 0.6-4 %/s (one dramatic x1.96 push in 37 clips)
+SINGLE = ('cu', 'mcu', 'ms')
 def build_shots():
     win = turn_windows(); shots = []
     for i, beats in PLAN:
@@ -700,10 +704,14 @@ def build_shots():
             if 'talk' in bt:
                 pat = bt['pattern'] or ['ms']; kw = bt['kw']; dur = s1 - s0
                 n = max(1, min(len(pat), int(round(dur / 5.0)))) if len(pat) > 1 else 1
+                segs = []                                    # one setup per speaker: two singles of him in a row are one shot
                 for k in range(n):
                     typ = pat[k % len(pat)]
+                    if segs and typ in SINGLE and segs[-1][0] in SINGLE: segs[-1][2] = k + 1
+                    else: segs.append([typ, k, k + 1])
+                for k, (typ, ka, kb) in enumerate(segs):
                     foc = kw.get('focus_override') or ([who] + ([kw['listener']] if typ in ('two', 'ots') and kw.get('listener') else []))
-                    sp = dict(set=bt['talk'], type=typ, focus=foc, t0=s0 + dur * k / n, t1=s0 + dur * (k + 1) / n, listener=kw.get('listener'))
+                    sp = dict(set=bt['talk'], type=typ, focus=foc, t0=s0 + dur * ka / n, t1=s0 + dur * kb / n, listener=kw.get('listener'))
                     for key in ('acts', 'faces'):
                         if key in kw: sp[key] = kw[key]
                     if kw.get('shake') and k == 0: sp['shake'] = kw['shake']
@@ -745,12 +753,15 @@ def build_shots():
         if 'c0' in sh or sh['who'] == 'Narrator' or sh['type'] == 'insert': continue
         p_ = shots[k - 1] if k else None; L = sh.get('listener') or (sh['focus'][1] if len(sh['focus']) > 1 else None)
         after_ots = p_ is not None and p_['type'] == 'ots' and p_['setname'] == sh['setname']
-        want = sh['type'] == 'ots' or (not after_ots and ((sh['type'] == 'two' and two_gap(sh) > 0.40) or sh['type'] == 'ms'))
+        want = USE_OTS and (sh['type'] == 'ots' or (not after_ots and ((sh['type'] == 'two' and two_gap(sh) > 0.40) or sh['type'] == 'ms')))
         if not (want and L and make_ots(sh, sh['who'], L)) and sh['type'] == 'ots': sh['type'] = 'two'; sh['cam0'], sh['cam1'] = solve(sh)
     for k in range(1, len(shots)):                                         # the new angles must not make jump cuts either
         p_, sh = shots[k - 1], shots[k]
         if sh['type'] == 'ots' and p_['type'] != 'ots': fix_jump(shots[k - 2] if k > 1 else None, p_, sh)
         else: fix_jump(p_, sh, shots[k + 1] if k + 1 < len(shots) else None)
+    for sh in shots:                                                       # no zoom faster than the reference's pushes
+        d = max(1e-3, sh['t1'] - sh['t0']); r = abs(math.log(sh['cam0'][2] / sh['cam1'][2])) / d
+        if r > MAX_ZOOM and not sh.get('fast'): sh['cam1'] = lerp_cam(sh['cam0'], sh['cam1'], MAX_ZOOM / r)
     return shots
 
 def fix_jump(prev, sh, nxt):
@@ -769,14 +780,45 @@ SHOTS = build_shots()
 TITLE_END = max(s['t1'] for s in SHOTS if s.get('title'))
 SCENE_START = [min(i for i, t in enumerate(TJ) if t['scene'] == s) for s in sorted({t['scene'] for t in TJ})]
 WIN = turn_windows()
+def dip(c):
+    """the reference's dip to black at a change of place or time: 14 frames down, one black frame, 14 frames up"""
+    c = math.ceil(c * FPS - 1e-6) / FPS; e = 1e-4
+    return [(c - 15 / FPS - e, c - 1 / FPS - e, 'out'), (c - 1 / FPS - e, c + 14 / FPS - e, 'in')]
+def dip_cuts():
+    cuts = [s['t0'] for s in SHOTS[1:] if s['t0'] in {WIN[i][0] for i in SCENE_START[1:]}]
+    last = None
+    for s in SHOTS:
+        if s['type'] == 'insert': continue
+        if last is not None and s['bg'] != last['bg'] and s['t0'] - last['t0'] > 0: cuts.append(s['t0'])
+        last = s
+    out = [0.0]                                                            # (the opening fade-in counts as one)
+    for c in sorted(set(cuts)):
+        if c - out[-1] > 3.0: out.append(c)                                # dips closer than 3 s: hard cut instead
+    return out[1:]
+def open_wide(cuts):
+    """the reference opens almost every place, after its dip to black, on a two-shot or wide that pushes in: a dialogue
+    single right after a dip becomes the two-shot of the speaker and the nearest other person there (or the set's wide)"""
+    for c in cuts:
+        k = next((k for k, s in enumerate(SHOTS) if abs(s['t0'] - c) < 0.06), None)
+        if k is None: continue
+        sh = SHOTS[k]
+        if sh['type'] not in ('ms', 'mcu', 'cu') or 'c0' in sh or sh['t1'] - sh['t0'] < 3.0: continue
+        cam = [a for a in sh['actors'] if is_cam(a)]; me = next((a for a in cam if a['role'] == sh['focus'][0]), None)
+        others = sorted((a for a in cam if me and a is not me), key=lambda a: abs(a['x'] - me['x']))
+        for typ, foc in ((('two', [me['role'], others[0]['role']]),) if others else ()) + (('wide', []),):
+            c_ = solve(dict(sh, type=typ, focus=foc, move='push'))
+            if not cut_heads(c_[0], sh['actors'], typ != 'wide'):
+                sh.update(type=typ, focus=foc or sh['focus'], cam0=c_[0], cam1=c_[1], move='push'); break
+        nx = SHOTS[k + 1] if k + 1 < len(SHOTS) else None
+        if nx: fix_jump(sh, nx, SHOTS[k + 2] if k + 2 < len(SHOTS) else None)
+open_wide(dip_cuts())
 FADES = [(0.0, 0.5, 'in'), (TOTAL - 1.5, TOTAL, 'out')]
-for i in SCENE_START[1:]:
-    c = WIN[i][0]; FADES += [(c - 0.35, c, 'out'), (c, c + 0.4, 'in')]
+for c in dip_cuts(): FADES += dip(c)
 # the doctor speaks the narrator's line "Babuji ko garam, halka khana chahiye ..."
 TURNS['Doctor'] = [[ph(39, 'doctor ne kaha') + 0.6, TJ[39]['t1']]]
 
 cfg = types.ModuleType('kfull'); cfg.AUDIO = VO; cfg.T0, cfg.T1 = 0.0, TOTAL; cfg.PARTS = FLA; cfg.BGS = STORY_BGS
-cfg.TURNS = TURNS; cfg.SHOTS = SHOTS; cfg.FADES = FADES
+cfg.TURNS = TURNS; cfg.SHOTS = SHOTS; cfg.FADES = FADES; cfg.EASE = lin
 
 def actor_state(story, a, f, t):
     role = a['role']; c = CAST[role]; idle, talk_ = poses_of(a)
@@ -1257,7 +1299,7 @@ class Full(Story):
             if shot.get('wisps') and 'wisps' not in shot.get('fx', []): shot.setdefault('fx', []).append('wisps')
             if shot.get('smoke') and 'steam' not in shot.get('fx', []): shot.setdefault('fx', []).append('steam'); shot['steam'] = shot['smoke']
             img = super().frame(f)
-            u = smooth((t - shot['t0']) / max(1e-6, shot['t1'] - shot['t0'])); cam = lerp_cam(shot['cam0'], shot['cam1'], u)
+            u = lin((t - shot['t0']) / max(1e-6, shot['t1'] - shot['t0'])); cam = lerp_cam(shot['cam0'], shot['cam1'], u)
             x0, y0, x1, y1 = view_rect(cam); Z = OW / (x1 - x0)
             if shot.get('blacksmoke'):
                 img = img.convert('RGBA'); img = self.black_smoke(img, t, shot['blacksmoke'], x0, y0, Z).convert('RGB')
