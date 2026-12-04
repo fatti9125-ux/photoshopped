@@ -48,3 +48,14 @@ Fourth pass (review notes):
 - **Cough.**
   - A synthesised chesty cough: an inhale, then three coughs, each a glottal "kh" burst with a voiced tail, plus a little reverb.
   - A small forward bend on each cough. No camera shake.
+
+Fifth pass (camera review of all 194 shots from a contact sheet):
+- **Clean frame edges.** The solver now rejects, on every non-wide shot and counting extras:
+  - edge slivers: under 40 % of a figure in frame and under 8 % of the frame wide;
+  - bodies whose head is above the frame.
+- **Headroom.** The top of the framed head sits within 10 / 13 / 18 % of the frame height (cu / mcu / ms). The frame moves down, or goes tighter when it reaches the bottom of the painting.
+- **Seated Hari's head box** is measured with the `POSE_ADJ` factor, so his close shots are close.
+- **No jump cuts.** A cut within a set must change size by 25 % or position by 15 %; otherwise the later shot is re-solved at another size. `--check` reports `JUMP` and `LOOSE`, and both are 0.
+- **Over-the-shoulder angles.** Eleven dialogue shots frame the speaker on one third, with the listener cheated large, soft and darker into the near foreground. They replace empty-middle two-shots and every other medium single that has a listener.
+- **Varied moves.** Short shots creep, two-shots drift toward the speaker, singles alternate a push with a drift into their look direction, and close-ups creep in.
+- **Clean end card.** No customer walks through the last shot.

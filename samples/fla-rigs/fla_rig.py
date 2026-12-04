@@ -15,7 +15,9 @@ Library use: see Rig.svg() / render_pngs().
 import sys, os, re, math, json, glob, copy, subprocess, functools
 import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
-XFL2SVG = os.environ.get('XFL2SVG', os.path.join(os.environ.get('SCR', '/tmp'), 'ext', 'xfl2svg'))
+XFL2SVG = os.environ.get('XFL2SVG') or next((d for d in (
+    os.path.join(os.environ.get('SCR', '/tmp'), 'ext', 'xfl2svg'), '/opt/anim/xfl2svg')
+    if os.path.isdir(os.path.join(d, 'xfl2svg'))), '/opt/anim/xfl2svg')
 sys.path.insert(0, XFL2SVG)
 import warnings; warnings.filterwarnings('ignore')
 from xfl2svg.xfl_reader import XflReader

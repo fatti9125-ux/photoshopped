@@ -73,6 +73,8 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 | **Original plates, no casts** | Use the background painting as it is. No white/blue winter wash, no warm flashback tint. Cold is fog drifting across the painting, clouds moving, smoke and breath. |
 | **Normal sizes** | Characters are small and natural against the set: one fixed size per character, scaled by depth from the plate's horizon. Two people at the same depth are the same height (a saas is never tiny next to a giant bahu). Zoom the camera; don't enlarge people. |
 | **Face the addressee** | The speaker turns toward the person spoken to (saas → bahu, Riya → Rohan), also when handing something over. |
+| **Clean frame edges** | No strip of a half-seen person at the frame edge (a figure is ≥ 40 % in or fully out), no body without its head, and the framed head's top near the top of the frame (no big empty wall above a close-up). |
+| **Real angles in dialogue** | Alternate the single on the speaker with an over-the-shoulder: the listener large, soft and slightly dark in the near foreground on one side, the speaker sharp on the other third. Replace two-shots that leave an empty middle with it. Never cut between two framings of nearly the same size and position (jump cut). |
 | Thoughts | White cloud bubble with 3–4 trailing circles pointing to the head; bubble contains a small portrait of the person being thought about. Bubble gently bobs; thinker holds a worried face (clips 08, 10, 11, 14, 15). |
 
 ---
@@ -221,3 +223,6 @@ Keep the CHARACTER LOCK text **identical** (copy-paste) for every shot of that c
 - [ ] Extras are rigged characters with feet on the ground (paths, not crops); nobody sits where it makes no sense.
 - [ ] A new role (doctor) is a character not used elsewhere; coughs sound like coughs and don't shake the camera.
 - [ ] Shot length 2–12 s; reaction cuts 0.7–2.5 s; 180° rule respected.
+- [ ] No body slivers at the edges, no headless bodies, headroom right; consecutive shots of one set change size or angle (no jump cuts).
+- [ ] Dialogue has angles: over-the-shoulder shots alternate with singles; moves vary (creep, drift, push, pan).
+- [ ] The end card is clear of passers-by.

@@ -149,16 +149,16 @@ def build_meta():
                     band = a[int(yb - (yb - rows.min()) * 0.04):yb + 1]; ax = float(np.where(band.any(0))[0].mean())
                     meta[key] = dict(scale=sc, size=size, origin=origin, anchor=(ax, float(yb + 1)), frames=rig.info[base]['frames'], h=float(yb - rows.min()))
                     changed = True
-                if meta[key].get('head_v') != 3 or key in HEAD_PX:
+                if meta[key].get('head_v') != 4 or key in HEAD_PX:
                     m = meta[key]; a = np.array(Image.open(out).getchannel('A')) > 128; rows = np.where(a.any(1))[0]
-                    top = rows.min(); hh = 0.17 * PX_H * m['scale'] / meta.get(f"{c['rig']}|{stand_idle}", m)['scale']
+                    top = rows.min(); hh = 0.17 * PX_H * m['scale'] / meta.get(f"{c['rig']}|{stand_idle}", m)['scale'] / POSE_ADJ.get(key, 1.0)
                     band = a[top:int(top + hh)]; cols = np.where(band.any(0))[0]
                     topcol = float(np.where(a[top])[0].mean()); run = cols[np.abs(cols - topcol) < 0.9 * hh]
                     ax, ay = m['anchor']
                     m['head'] = [float(run.min() - ax), float(top - ay), float(run.max() - ax), float(top + hh - ay)]
                     if key in HEAD_PX: hx0, hy0, hx1, hy1 = HEAD_PX[key]; m['head'] = [hx0 - ax, hy0 - ay, hx1 - ax, hy1 - ay]
                     cols_all = np.where(a.any(0))[0]; m['body'] = [float(cols_all.min() - ax), float(top - ay), float(cols_all.max() - ax), 0.0]
-                    m['head_v'] = 3; changed = True
+                    m['head_v'] = 4; changed = True
     if changed: json.dump(meta, open(META, 'w'), indent=1)
 if '--worker' not in sys.argv and '--part' not in sys.argv: build_meta()
 MET = json.load(open(META))
@@ -387,14 +387,20 @@ def view_rect(cam):
 
 def lerp_cam(c0, c1, u): return tuple(a + (b - a) * u for a, b in zip(c0, c1))
 
-def cut_heads(cam, actors):
+def cut_heads(cam, actors, strict=False):
+    """roles framed badly: a head cut by the frame edge; with strict (every non-wide shot) also a body sliver at a side
+    edge (less than 40% of the figure in frame) and a body in frame whose head is out of the top"""
     x0, y0, x1, y1 = view_rect(cam); bad = []
     for a in actors:
-        if not is_cam(a): continue
-        h, _ = boxes(a)
+        if not is_person(a) or a.get('fg') or not (is_cam(a) or strict): continue
+        h, b = boxes(a)
         inside = h[0] >= x0 and h[2] <= x1 and h[1] >= y0 and h[3] <= y1
         outside = h[2] <= x0 or h[0] >= x1 or h[3] <= y0 or h[1] >= y1
-        if not (inside or outside): bad.append(a['role'])
+        if not (inside or outside): bad.append(a['role']); continue
+        if not strict: continue
+        bw = max(1.0, b[2] - b[0]); vw = min(b[2], x1) - max(b[0], x0); vis = vw / bw
+        if 0.02 < vis < 0.40 and vw < 0.08 * (x1 - x0): bad.append(a['role']); continue
+        if h[3] <= y0 and b[3] > y0 + (y1 - y0) * 0.25 and vis > 0.02: bad.append(a['role'])
     return bad
 
 def heads_in(cam, actors, margin):
@@ -403,6 +409,18 @@ def heads_in(cam, actors, margin):
         h, _ = boxes(a)
         if h[0] < x0 + mx or h[2] > x1 - mx or h[1] < y0 + mx * 0.5 or h[3] > y1: return False
     return True
+
+def auto_move(shot, focus):
+    """vary the camera: short shots barely move, two-shots drift toward the speaker, singles alternate a push with a
+    drift into the side the character looks at, close-ups creep in, an establishing wide pushes in"""
+    dur = shot.get('t1', 9) - shot.get('t0', 0); kind = shot['type']; k = int(shot.get('t0', 0) * 7) % 3
+    if dur < 2.2: return 'gentle'
+    if kind == 'two' and len(focus) > 1:
+        return 'truckL' if boxes(focus[0])[0][0] < boxes(focus[1])[0][0] else 'truckR'
+    if kind == 'cu': return 'creep'
+    if kind in ('ms', 'mcu') and focus and k == 0: return 'truckR' if facing(focus[0]) == 'right' else 'truckL'
+    if kind == 'wide' and k == 1: return 'truckR' if shot.get('t0', 0) % 2 < 1 else 'truckL'
+    return 'push'
 
 def solve(shot):
     actors = [a for a in shot['actors'] if is_cam(a)]
@@ -422,32 +440,51 @@ def solve(shot):
             cx = (U[0] + U[2]) / 2; cy = U[1] + vh * (0.5 - 0.17)
         cam0 = (cx, cy, min(w, 3840))
     if kind == 'insert': return cam0, cam0
-    for _ in range(40):
-        bad = cut_heads(cam0, actors)
-        if not bad and (kind == 'wide' or heads_in(cam0, focus, 0.02)): break
-        x0, y0, x1, y1 = view_rect(cam0); opts = []
-        for a in actors:
-            if a['role'] not in bad: continue
-            h, _ = boxes(a); m = (x1 - x0) * M_EDGE
-            opts += [h[0] - m - x0, h[2] + m - x1, h[2] + 4 - x0, h[0] - 4 - x1]
-            if h[1] < y0: cam0 = (cam0[0], cam0[1] - (y0 - h[1]) - m * 0.5, cam0[2])
-        good = [d for d in opts if not cut_heads((cam0[0] + d, cam0[1], cam0[2]), actors) and (kind == 'wide' or heads_in((cam0[0] + d, cam0[1], cam0[2]), focus, 0.02))]
-        if good: cam0 = (cam0[0] + min(good, key=abs), cam0[1], cam0[2]); continue
-        if cam0[2] >= 3840: break
-        cam0 = (cam0[0], cam0[1] - cam0[2] * 0.02, min(3840, cam0[2] * 1.08))
-    mv = shot.get('move', 'push'); w0 = cam0[2]
+    strict = kind != 'wide'; allp = [a for a in shot['actors'] if is_person(a)]
+    if strict: actors = allp
+    start = cam0
+    for attempt in (0, 1):
+      cam0 = start
+      for _ in range(40):
+          bad = cut_heads(cam0, actors, strict)
+          if not bad and (kind == 'wide' or heads_in(cam0, focus, 0.02)): break
+          x0, y0, x1, y1 = view_rect(cam0); opts = []
+          for a in actors:
+              if a['role'] not in bad: continue
+              h, b = boxes(a); m = (x1 - x0) * M_EDGE
+              opts += [h[0] - m - x0, h[2] + m - x1, h[2] + 4 - x0, h[0] - 4 - x1]
+              if strict: opts += [b[0] - m * 0.4 - x0, b[2] + m * 0.4 - x1, b[2] + 4 - x0, b[0] - 4 - x1]
+              if h[1] < y0 and (is_cam(a) or a in focus): cam0 = (cam0[0], cam0[1] - (y0 - h[1]) - m * 0.5, cam0[2])
+          good = [d for d in opts if not cut_heads((cam0[0] + d, cam0[1], cam0[2]), actors, strict) and (kind == 'wide' or heads_in((cam0[0] + d, cam0[1], cam0[2]), focus, 0.02))]
+          if good: cam0 = (cam0[0] + min(good, key=abs), cam0[1], cam0[2]); continue
+          if cam0[2] >= 3840: break
+          cam0 = (cam0[0], cam0[1] - cam0[2] * 0.02, min(3840, cam0[2] * 1.08))
+      if not cut_heads(cam0, actors, strict) or not strict: break
+      strict = False; actors = [a for a in shot['actors'] if is_cam(a)]          # cannot frame it clean: only heads must stay whole
+    if kind in VIEW and focus:                                              # headroom: the top of the framed head near the top
+        lim = {'cu': 0.10, 'mcu': 0.13, 'ms': 0.18}[kind]
+        for _ in range(12):
+            x0, y0, x1, y1 = view_rect(cam0); vh = y1 - y0; top = min(boxes(a)[0][1] for a in focus)
+            if (top - y0) / vh <= lim + 0.02: break
+            c2 = (cam0[0], cam0[1] + (top - y0) - lim * vh, cam0[2])
+            if view_rect(c2)[1] - y0 < 2: c2 = (cam0[0], cam0[1], cam0[2] * 0.95)   # floor of the picture reached: go tighter
+            if cut_heads(c2, actors, strict) or not heads_in(c2, focus, 0.0): break
+            cam0 = c2
+    mv = shot.get('move') or auto_move(shot, focus); w0 = cam0[2]
     if mv.startswith('to:'):                                                # zoom out / in to another framing of the same set
         c1 = solve(dict(shot, type=mv[3:], move='static', focus=shot.get('focus2', shot['focus'])))[0]
         f2 = [a for a in actors if a['role'] in shot.get('focus2', shot['focus'])] or focus
         for z in (1.0, 0.92, 0.85, 0.78, 0.72, 0.66, 0.60):                                  # no head may cross the edge during the move
             for d in sorted({0.0} | {s_ * k * 0.04 * c1[2] for k in range(1, 9) for s_ in (-1, 1)}, key=abs):
                 c = (c1[0] + d, c1[1], c1[2] * z)
-                if heads_in(c, f2, 0.0) and all(not cut_heads(lerp_cam(cam0, c, u), actors) for u in np.linspace(0, 1, 13)):
+                if heads_in(c, f2, 0.0) and all(not cut_heads(lerp_cam(cam0, c, u), actors, strict) for u in np.linspace(0, 1, 13)):
                     return cam0, c
         return cam0, c1
-    cands = {'push': [0.90, 0.94, 0.97], 'pull': [1.10, 1.06, 1.03], 'static': [1.0]}.get(mv, [0.94])
+    cands = {'push': [0.90, 0.94, 0.97], 'pull': [1.10, 1.06, 1.03], 'static': [1.0], 'gentle': [0.97, 0.985], 'creep': [0.93, 0.96]}.get(mv, [0.94])
     if mv in ('panL', 'panR'):
         s = -1 if mv == 'panL' else 1; cands1 = [(cam0[0] + s * w0 * f, cam0[1], w0) for f in (0.08, 0.05, 0.03)]
+    elif mv in ('truckL', 'truckR'):                                        # slow sideways drift with a slight push
+        s = -1 if mv == 'truckL' else 1; cands1 = [(cam0[0] + s * w0 * f, cam0[1], w0 * 0.97) for f in (0.05, 0.035, 0.02)] + [(cam0[0], cam0[1], w0 * 0.97)]
     else:
         fx, fy = (cam0[0], cam0[1])
         if kind != 'wide' and focus:
@@ -455,7 +492,7 @@ def solve(shot):
         cands1 = [(cam0[0] + (fx - cam0[0]) * (1 - z), cam0[1] + (fy - cam0[1]) * (1 - z), min(3840, w0 * z)) for z in cands]
     cam1 = cam0
     for c1 in cands1:
-        if all(not cut_heads(lerp_cam(cam0, c1, u), actors) for u in np.linspace(0, 1, 13)) and (kind == 'wide' or heads_in(c1, focus, 0.0)):
+        if all(not cut_heads(lerp_cam(cam0, c1, u), actors, strict) for u in np.linspace(0, 1, 13)) and (kind == 'wide' or heads_in(c1, focus, 0.0)):
             cam1 = c1; break
     return cam0, cam1
 
@@ -596,6 +633,48 @@ PLAN = [
     P(77, S('thela', 'wide', c0=(1700, 1150, 3000), c1=(1600, 1150, 2700)), S('thela', 'ms', 'Meera', at='Comment', endcard=True)),
 ]
 
+ALT = {'ms': ('mcu', 'cu', 'wide'), 'mcu': ('cu', 'ms', 'wide'), 'cu': ('mcu', 'ms'), 'two': ('mcu', 'ms', 'cu'), 'wide': ('ms', 'mcu')}
+def is_jump(a_, b_):
+    """two framings too alike to cut between: under 25% change in size and the centre moved under 15% of the frame"""
+    r = b_[2] / a_[2]; return 0.80 < r < 1.25 and math.hypot(b_[0] - a_[0], b_[1] - a_[1]) < 0.15 * min(a_[2], b_[2])
+
+def two_gap(sh):
+    """empty space between the two framed heads, as a fraction of the frame width"""
+    fa = [a for a in sh['actors'] if a['role'] in sh['focus'][:2]]
+    if len(fa) < 2: return 0.0
+    hb = sorted((boxes(a)[0] for a in fa), key=lambda b: b[0]); x0, _, x1, _ = view_rect(sh['cam0'])
+    return max(0.0, hb[1][0] - hb[0][2]) / (x1 - x0)
+
+def make_ots(sh, S_, L_):
+    """over-the-shoulder: the speaker in a medium close-up on one third, the listener cheated large into the near
+    foreground on the other side (head and shoulder in frame, soft and a little darker). Standing listeners only."""
+    acts = {a['role']: a for a in sh['actors'] if is_person(a)}
+    if S_ not in acts or L_ not in acts or acts[L_]['mode'] != 'stand' or 'clip_y' in acts[L_] or acts[S_]['mode'] == 'lie': return False
+    Sa, La = acts[S_], acts[L_]; side = -1 if La['x'] < Sa['x'] else 1          # listener's side of the frame
+    rest = [a for a in sh['actors'] if a is not La]
+    c0, c1 = solve(dict(sh, actors=rest, type='mcu', focus=[S_], move='gentle')); hS = boxes(Sa)[0]; hcx = (hS[0] + hS[2]) / 2
+    def place(c):
+        x0, y0, x1, y1 = view_rect(c); want = x0 + (0.5 - side * 0.16) * (x1 - x0)
+        return (c[0] + hcx - want, c[1], c[2])
+    c0, c1 = place(c0), place(c1)
+    for c in (c0, c1):
+        x0, y0, x1, y1 = view_rect(c)
+        if not (x0 + 0.04 * (x1 - x0) < hS[0] and hS[2] < x1 - 0.04 * (x1 - x0)) or cut_heads(c, rest, True): return False
+    x0, y0, x1, y1 = view_rect(c0); w, vh = x1 - x0, y1 - y0
+    hL = boxes(La)[0]; k = 1.30 * (hS[3] - hS[1]) / max(1.0, hL[3] - hL[1])
+    F = dict(La, H=La['H'] * k, fg=True, z=1e7, face='right' if side < 0 else 'left', x=0.0, floor=0.0)
+    for key in ('path', 'dx', 'walk', 'hold', 'hold_from', 'hold_until', 'clip_y'): F.pop(key, None)
+    hf = boxes(F)[0]
+    F['x'] = (x0 + 0.5 * w + side * 0.40 * w) - (hf[0] + hf[2]) / 2
+    F['floor'] = y0 + 0.24 * vh - hf[1]
+    zx0, zx1 = (x0, x0 + 0.36 * w) if side < 0 else (x1 - 0.36 * w, x1)    # nobody else's head behind the foreground figure
+    for a in rest:
+        if is_person(a) and a is not Sa:
+            h = boxes(a)[0]
+            if h[2] > zx0 and h[0] < zx1 and h[3] > y0 and h[1] < y1: return False
+    sh.update(actors=rest + [F], type='ots', focus=[S_, L_], cam0=c0, cam1=c1)
+    return True
+
 def turn_windows():
     st = [max(0.0, t['t0'] - 0.12) for t in TJ]; st[0] = 0.0
     return [(st[i], st[i + 1] if i + 1 < len(st) else TOTAL) for i in range(len(TJ))]
@@ -623,8 +702,8 @@ def build_shots():
                 n = max(1, min(len(pat), int(round(dur / 5.0)))) if len(pat) > 1 else 1
                 for k in range(n):
                     typ = pat[k % len(pat)]
-                    foc = kw.get('focus_override') or ([who] + ([kw['listener']] if typ == 'two' and kw.get('listener') else []))
-                    sp = dict(set=bt['talk'], type=typ, focus=foc, t0=s0 + dur * k / n, t1=s0 + dur * (k + 1) / n)
+                    foc = kw.get('focus_override') or ([who] + ([kw['listener']] if typ in ('two', 'ots') and kw.get('listener') else []))
+                    sp = dict(set=bt['talk'], type=typ, focus=foc, t0=s0 + dur * k / n, t1=s0 + dur * (k + 1) / n, listener=kw.get('listener'))
                     for key in ('acts', 'faces'):
                         if key in kw: sp[key] = kw[key]
                     if kw.get('shake') and k == 0: sp['shake'] = kw['shake']
@@ -633,9 +712,11 @@ def build_shots():
             else: specs.append(dict(bt, t0=s0, t1=s1))
         for sp in specs:
             sh = copy.deepcopy(SETS[sp['set']]) if sp['set'] != '_insert' else dict(bg=shots[-1]['bg'] if shots else 'sky_jungal')
-            sh.update(t0=sp['t0'], t1=sp['t1'], type=sp['type'], focus=sp['focus'], turn=i, who=who, setname=sp['set'])
+            sh.update(t0=sp['t0'], t1=sp['t1'], type=sp['type'], focus=sp['focus'], turn=i, who=who, setname=sp['set'], listener=sp.get('listener'))
             if sp['set'] == 'thela': sh['actors'] = thela_actors([win[75][0] + 1.0, win[75][0] + 23.0, win[77][0] + 0.5])
             sh.setdefault('actors', [])
+            if sp.get('endcard'):                                            # a clean end card: nobody walks through it
+                sh['actors'] = [a for a in sh['actors'] if not ('path' in a and a['path'][0][0] < sh['t1'] and a['path'][-1][0] > sh['t0'])]
             for key in ('move', 'cx', 'cy', 'title', 'endcard', 'dark', 'shake', 'insert', 'c0', 'c1', 'zzz', 'cough', 'blacksmoke'):
                 if key in sp: sh[key] = sp[key]
             hz = HZ.get(sh['bg'].split('@')[0], 700)
@@ -651,14 +732,38 @@ def build_shots():
                 [p for p in sh['actors'] if p['role'] == '_prop'][k]['kind'] = kind
             if 'cough' in sh: COUGHS.extend(sh['t0'] + c for c in sh['cough'])
             shots.append(sh)
+    prev = None
     for sh in shots:
         if 'c0' in sh: sh['cam0'] = sh['c0']; sh['cam1'] = sh.get('c1', sh['c0'])
         else: sh['cam0'], sh['cam1'] = solve(sh)
+        fix_jump(prev, sh, None); prev = sh
         if sh.get('shake'): sh['shake'] = (sh['t0'] + 0.15, sh['t0'] + 0.15 + sh['shake'], 8)
         if sh.get('dark'): sh['dark'] = (sh['t0'] + 0.3, 0.42)
         ins = sh.get('insert')
         if ins and ins['kind'] == 'tadka' and 'ev_turn' in ins: ins['events'] = tadka_events(ins['ev_turn'], sh['t0'])
+    for k, sh in enumerate(shots):                                          # over-the-shoulder angles for dialogue
+        if 'c0' in sh or sh['who'] == 'Narrator' or sh['type'] == 'insert': continue
+        p_ = shots[k - 1] if k else None; L = sh.get('listener') or (sh['focus'][1] if len(sh['focus']) > 1 else None)
+        after_ots = p_ is not None and p_['type'] == 'ots' and p_['setname'] == sh['setname']
+        want = sh['type'] == 'ots' or (not after_ots and ((sh['type'] == 'two' and two_gap(sh) > 0.40) or sh['type'] == 'ms'))
+        if not (want and L and make_ots(sh, sh['who'], L)) and sh['type'] == 'ots': sh['type'] = 'two'; sh['cam0'], sh['cam1'] = solve(sh)
+    for k in range(1, len(shots)):                                         # the new angles must not make jump cuts either
+        p_, sh = shots[k - 1], shots[k]
+        if sh['type'] == 'ots' and p_['type'] != 'ots': fix_jump(shots[k - 2] if k > 1 else None, p_, sh)
+        else: fix_jump(p_, sh, shots[k + 1] if k + 1 < len(shots) else None)
     return shots
+
+def fix_jump(prev, sh, nxt):
+    """a cut must change the picture: when sh is framed too much like its neighbour (prev or nxt), give it another size"""
+    def jumps(c):
+        return any(o and o['setname'] == sh['setname'] and o['type'] != 'insert' and is_jump(o['cam1'] if o is prev else o['cam0'], c[0] if o is prev else c[1]) for o in (prev, nxt))
+    if 'c0' in sh or sh['type'] not in ALT or not jumps((sh['cam0'], sh['cam1'])): return
+    for alt in ALT[sh['type']]:
+        foc = sh['focus'] if alt == 'two' else sh['focus'][:1]
+        if (alt == 'two' and len(foc) < 2) or (alt != 'wide' and not foc): continue
+        c = solve(dict(sh, type=alt, focus=foc))
+        if not jumps(c) and not cut_heads(c[0], sh['actors'], alt != 'wide'):
+            sh.update(type=alt, focus=foc, cam0=c[0], cam1=c[1]); return
 
 SHOTS = build_shots()
 TITLE_END = max(s['t1'] for s in SHOTS if s.get('title'))
@@ -911,6 +1016,12 @@ class Full(Story):
         return self.cache[ck]
 
     def draw_actor(self, canvas, a, f, t, x0, y0, Z):
+        if a.get('fg') and not a.get('_layer'):                             # over-the-shoulder foreground: soft focus
+            layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+            self.draw_actor(layer, dict(a, _layer=True), f, t, x0, y0, Z)
+            layer = layer.filter(ImageFilter.GaussianBlur(5))
+            px = np.asarray(layer, np.float32).copy(); px[..., :3] *= 0.78; layer = Image.fromarray(px.astype(np.uint8))
+            canvas.alpha_composite(layer); return
         r = a['role']
         if r == '_chulha':
             c2 = self.draw_chulha(canvas, a, t, x0, y0, Z)
@@ -1349,12 +1460,20 @@ def check():
     for s in SHOTS:
         if s['type'] == 'insert': continue
         for u in np.linspace(0, 1, 13):
-            cut = cut_heads(lerp_cam(s['cam0'], s['cam1'], u), s['actors'])
+            cut = cut_heads(lerp_cam(s['cam0'], s['cam1'], u), s['actors'], s['type'] not in ('wide', 'insert'))
             if cut: print(f"CUT {s['t0']:7.2f} {s['setname']:14s} {s['type']:5s} u={u:.2f} {cut}"); bad += 1; break
         roles = [a['role'] for a in s['actors']]
         if s['who'] != 'Narrator' and s['type'] != 'insert':
             ok = s['who'] in roles and heads_in(s['cam0'], [a for a in s['actors'] if a['role'] == s['who']], 0.0)
             if not ok: print(f"SPEAKER OFF {s['t0']:7.2f} {s['who']} in {s['setname']}"); speaker_off += 1
+    jumps = 0
+    for p_, s in zip(SHOTS, SHOTS[1:]):                                  # jump cut: same set, nearly the same framing
+        if s['setname'] != p_['setname'] or 'insert' in (s['type'], p_['type']): continue
+        if is_jump(p_['cam1'], s['cam0']):
+            print(f"JUMP {s['t0']:7.2f} {s['setname']:14s} {p_['type']}->{s['type']}"); jumps += 1
+    loose = [s for s in SHOTS if s['type'] in VIEW and s['cam0'][2] >= 3000]
+    for s in loose: print(f"LOOSE {s['t0']:7.2f} {s['setname']:14s} {s['type']} {s['focus']} w={s['cam0'][2]:.0f}")
+    print(jumps, 'jump cuts;', len(loose), 'singles framed as wides')
     print(len(SHOTS), 'shots;', bad, 'with a cut head;', speaker_off, 'where the speaker is not in frame')
     durs = [s['t1'] - s['t0'] for s in SHOTS]; print('shot length min %.1f  median %.1f  max %.1f s' % (min(durs), np.median(durs), max(durs)))
     print('sets used:', len({s['setname'] for s in SHOTS}), ' backgrounds used:', len({s['bg'] for s in SHOTS}), ' coughs:', len(COUGHS))
