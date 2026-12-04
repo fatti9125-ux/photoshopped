@@ -743,7 +743,7 @@ def build_shots():
     prev = None
     for sh in shots:
         if 'c0' in sh: sh['cam0'] = sh['c0']; sh['cam1'] = sh.get('c1', sh['c0'])
-        else: sh['cam0'], sh['cam1'] = solve(sh)
+        else: sh['cam0'], sh['cam1'] = solve(sh); fix_low_single(sh)
         fix_jump(prev, sh, None); prev = sh
         if sh.get('shake'): sh['shake'] = (sh['t0'] + 0.15, sh['t0'] + 0.15 + sh['shake'], 8)
         if sh.get('dark'): sh['dark'] = (sh['t0'] + 0.3, 0.42)
@@ -764,6 +764,28 @@ def build_shots():
         if r > MAX_ZOOM and not sh.get('fast'): sh['cam1'] = lerp_cam(sh['cam0'], sh['cam1'], MAX_ZOOM / r)
     return shots
 
+HEAD_TOP = {'cu': 0.08, 'mcu': 0.13, 'ms': 0.15}
+def head_top(sh, cam):
+    foc = [a for a in sh['actors'] if a['role'] in sh['focus']]
+    if not foc: return 0.0
+    x0, y0, x1, y1 = view_rect(cam); return (min(boxes(a)[0][1] for a in foc) - y0) / (y1 - y0)
+
+def fix_low_single(sh):
+    """a single of someone sitting on the floor among standing people cannot be centred: the camera reaches the bottom of
+    the plate and the head ends up low in an empty frame. Go tighter if that frames clean, else make it the two-shot of the
+    seated speaker and the listener (or the nearest person)"""
+    if sh['type'] not in HEAD_TOP or head_top(sh, sh['cam0']) <= HEAD_TOP[sh['type']] + 0.10: return
+    for alt in {'ms': ('mcu', 'cu'), 'mcu': ('cu',), 'cu': ()}[sh['type']]:
+        c = solve(dict(sh, type=alt))
+        if not cut_heads(c[0], sh['actors'], True) and head_top(sh, c[0]) <= HEAD_TOP[alt] + 0.05:
+            sh.update(type=alt, cam0=c[0], cam1=c[1]); return
+    me = [a for a in sh['actors'] if a['role'] in sh['focus']][0]; hm = boxes(me)[0]
+    others = [a for a in sh['actors'] if is_person(a) and is_cam(a) and a is not me]
+    if not others: return
+    L = sh.get('listener'); pick = [a for a in others if a['role'] == L] or sorted(others, key=lambda a: abs(boxes(a)[0][0] - hm[0]))
+    foc = [me['role'], pick[0]['role']]; c = solve(dict(sh, type='two', focus=foc))
+    sh.update(type='two', focus=foc, cam0=c[0], cam1=c[1])
+
 def fix_jump(prev, sh, nxt):
     """a cut must change the picture: when sh is framed too much like its neighbour (prev or nxt), give it another size"""
     def jumps(c):
@@ -773,6 +795,7 @@ def fix_jump(prev, sh, nxt):
         foc = sh['focus'] if alt == 'two' else sh['focus'][:1]
         if (alt == 'two' and len(foc) < 2) or (alt != 'wide' and not foc): continue
         c = solve(dict(sh, type=alt, focus=foc))
+        if alt in HEAD_TOP and head_top(dict(sh, focus=foc), c[0]) > HEAD_TOP[alt] + 0.10: continue
         if not jumps(c) and not cut_heads(c[0], sh['actors'], alt != 'wide'):
             sh.update(type=alt, focus=foc, cam0=c[0], cam1=c[1]); return
 
@@ -1515,7 +1538,9 @@ def check():
             print(f"JUMP {s['t0']:7.2f} {s['setname']:14s} {p_['type']}->{s['type']}"); jumps += 1
     loose = [s for s in SHOTS if s['type'] in VIEW and s['cam0'][2] >= 3000]
     for s in loose: print(f"LOOSE {s['t0']:7.2f} {s['setname']:14s} {s['type']} {s['focus']} w={s['cam0'][2]:.0f}")
-    print(jumps, 'jump cuts;', len(loose), 'singles framed as wides')
+    low = [s for s in SHOTS if s['type'] in HEAD_TOP and head_top(s, s['cam0']) > HEAD_TOP[s['type']] + 0.10]
+    for s in low: print(f"HEADROOM {s['t0']:7.2f} {s['setname']:14s} {s['type']} {s['focus']} top={head_top(s, s['cam0']):.2f}")
+    print(jumps, 'jump cuts;', len(loose), 'singles framed as wides;', len(low), 'singles with the head low in the frame')
     print(len(SHOTS), 'shots;', bad, 'with a cut head;', speaker_off, 'where the speaker is not in frame')
     durs = [s['t1'] - s['t0'] for s in SHOTS]; print('shot length min %.1f  median %.1f  max %.1f s' % (min(durs), np.median(durs), max(durs)))
     print('sets used:', len({s['setname'] for s in SHOTS}), ' backgrounds used:', len({s['bg'] for s in SHOTS}), ' coughs:', len(COUGHS))

@@ -120,6 +120,7 @@ The pipeline is `samples/khichdi-full/render_full.py`, with the base in `samples
 | Rule | Implemented |
 |---|---|
 | Centred single, head ≈0.40 H (mcu) / ≈0.61 H (cu) / ≈0.29 H (ms), hair 0.08–0.15 below the top | `VIEW = {'cu': (1.65, 0.38), 'mcu': (2.5, 0.32), 'ms': (3.5, 0.27)}`, lead offset 0.03 W; measured on our 194 shots: mcu 0.40, cu 0.61, ms median 0.29 |
+| A seated speaker among standing people never gets a single with the head low in an empty frame | `fix_low_single`: go tighter if that frames clean, otherwise make the two-shot with the listener; `--check` prints `HEADROOM`, and `scene_plan.csv` rejects "head low in the frame" |
 | Two-shot heads ≈0.20 H | the two-shot frame is 5 heads high (it was 6.2) |
 | Dialogue singles static | `auto_move` returns `static` for cu/mcu/ms |
 | Wides push in, two-shots push in or pull out, constant rate | the rate is set per second (push 0.7–1.8 %/s, pull 0.5–1.4 %/s); `cfg.EASE = lin` (no smoothstep) |

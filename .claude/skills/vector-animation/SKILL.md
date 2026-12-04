@@ -257,7 +257,7 @@ The repo can render `.fla` character rigs in this Linux box, frame by frame, syn
 - **Framing faults beyond cut heads** (checked on every non-wide shot, extras included):
   - *edge sliver*: a figure with under 40 % of its body in frame and under 8 % of the frame width visible (a strip of sari, a lone hand) → shift until it is fully in or fully out;
   - *headless body*: a body in frame whose head is above the top edge → reframe;
-  - *headroom*: the top of the framed head sits within 8 % (`cu`), 13 % (`mcu`), 15 % (`ms`) of the frame height from the top. Move the frame down; when the bottom of the painting is reached, go tighter instead.
+  - *headroom*: the top of the framed head sits within 8 % (`cu`), 13 % (`mcu`), 15 % (`ms`) of the frame height from the top. Move the frame down; when the bottom of the painting is reached, go tighter instead. Someone sitting on the floor among standing people often cannot be framed this way (going tighter cuts the standing bodies at the neck). Then make the shot that person's clean close-up, or the two-shot with the listener (`fix_low_single`); `--check` prints `HEADROOM` for any single left with the head low.
   - If no clean framing exists, keep only the heads whole. Never fall back to widening a single into a full-plate wide.
 - **No jump cuts.** Two consecutive shots of one set must differ by ≥ 25 % in size or ≥ 15 % of the frame in position. Otherwise re-solve the later one at another size (`ms → mcu/cu`, `mcu → cu/ms`, `two → mcu/ms`). `--check` reports `JUMP` and `LOOSE` lines; both must be 0.
 - **Camera grammar from the reference** (`samples/reference-analysis/style_and_camera_rules.md`):

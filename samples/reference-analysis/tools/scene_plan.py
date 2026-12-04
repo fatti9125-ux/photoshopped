@@ -34,6 +34,7 @@ for i, s in enumerate(R.SHOTS):
     if s['type'] in ('cu', 'mcu', 'ms') and mv != 'static': rej.append('moving single')
     if abs(z) > 5.7: rej.append('zoom too fast')
     if R.cut_heads(c0, people, False): rej.append('head cut by frame')
+    if s['type'] in R.HEAD_TOP and R.head_top(s, c0) > R.HEAD_TOP[s['type']] + 0.10: rej.append('head low in the frame')
     rows.append(dict(shot_id=f'K{i+1:03d}', t0=f"{s['t0']:.2f}", t1=f"{s['t1']:.2f}", dur_s=f'{d:.2f}', in_animatic='yes' if a0 <= s['t0'] < a1 else '',
         transition_in='dip to black (14+1+14 f)' if any(abs(s['t0'] - c) < 0.06 for c in cuts) else ('fade in from black' if i == 0 else 'hard cut'),
         set=s['setname'], background=s['bg'], shot_size=s['type'], subjects=' '.join(a['role'] for a in inview), speaker=spk,
