@@ -1,0 +1,48 @@
+asset_type,asset_id,source,native_facing,capabilities,lip_sync,blink,horizon_y,limits,used_in
+character,Meera,fla:village_lady_2,right,stand sit cook hold,yes (talk pose mouth swap),yes,,,apology:stand; arrive:stand; bed_day:sit; bed_night:sit; court3:stand; court_ration:stand; court_simran:stand; dine_all:sit; family:stand; hut:sit; hut_maa:sit; kambal:stand; khet:stand; kitchen:cook; mela_buy:stand; mela_meera:stand; theft:lie; yard:cook; yard_conf:stand; yard_hari:stand
+character,Maa,fla:dadi,left,stand sit hold,yes (talk pose mouth swap),yes,,,hut:sit; hut_empty:sit; hut_maa:sit
+character,Kamla Devi,fla:village_lady,left,stand sit hold,yes (talk pose mouth swap),yes,,,apology:stand; arrive:stand; court3:stand; court_kr:stand; court_ration:stand; court_simran:stand; dine_all:sit; dine_taste:sit; dining6:stand; dining6_r:stand; family:stand; kamla_sleep:lie; mela_kamla:stand; riya_phone:stand; riya_wake:lie; sick_doc:stand; yard_conf:stand; yard_hari:stand
+character,Riya,fla:village_girl_2,left,stand hold,yes (talk pose mouth swap),NO blink symbol (known gap),,,court3:stand; court_kr:stand; court_ration:stand; court_simran:stand; dine_all:stand; dine_taste:stand; dining6:stand; dining6_r:stand; family:stand; kitchen_night:stand; mela_kamla:stand; mela_riya:stand; riya_cook:stand; riya_cook_smoke:stand; riya_phone:stand; riya_room:stand; riya_wake:stand; th
+character,Simran,fla:girl_young,left,stand hold,yes (talk pose mouth swap),yes,,,court_ration:stand; court_simran:stand; dining6:stand; dining6_r:stand; family:stand
+character,Shanti,fla:village_lady_1,right,stand hold,yes (talk pose mouth swap),yes,,,chopal_pair:stand; mela_buy:stand; mela_crowd:stand; mela_meera:stand; window:stand; window_smoke:stand
+character,Neelam,fla:village_girls,left,stand hold,yes (talk pose mouth swap),yes,,,chopal_pair:stand; mela_buy:stand; mela_crowd:stand; mela_meera:stand; window:stand; window_smoke:stand
+character,Vikram,fla:young_man,left,stand seat hold,yes (talk pose mouth swap),yes,,,dine_all:seat; dine_men:seat; dine_taste:seat; dining6:stand; dining6_r:stand
+character,Rohan,fla:young_man_2,left,stand hold,yes (talk pose mouth swap),yes,,,dine_all:stand; dine_men:stand; dining6:stand; dining6_r:stand; family:stand; thela_empty:stand
+character,Hariprasad,fla:mukhiya,left,stand chair seat hold,yes (talk pose mouth swap),yes,,,dine_all:seat; dine_men:seat; dine_taste:seat; family:stand; sick_day:seat; sick_doc:seat; sick_night:seat; yard_hari:stand
+character,Doctor,fla:village_teacher,left,stand,yes (talk pose mouth swap),yes,,,sick_doc:stand
+character,Kisan,fla:village_man,right,stand,no talk pose,yes,,crowd only; never framed,khet:stand; mela_buy:stand; mela_crowd:stand
+character,Gopal,fla:village_man_2,left,stand dig hold,no talk pose,yes,,crowd only; never framed,khet:dig; mela_buy:stand; mela_crowd:stand
+character,Ramu,fla:village_man_5,left,stand walk sow hold,no talk pose,yes,,crowd only; never framed,khet:stand; mela_crowd:stand
+character,Babu,fla:village_man_3,left,stand walk cycle hold,no talk pose,yes,,crowd only; never framed,khet:stand; mela_buy:stand; mela_crowd:stand
+character,Sunita,fla:women_6,right,stand hold,no talk pose,yes,,crowd only; never framed,khet:stand; mela_buy:stand; mela_crowd:stand
+character,Chotu,fla:young_boy,right,stand hold,no talk pose,yes,,crowd only; never framed,mela_crowd:stand
+character,Amma,fla:dadi,left,stand,no talk pose,yes,,crowd only; never framed,mela_crowd:stand
+character,Kaki,fla:dadi,left,stand,no talk pose,yes,,crowd only; never framed,mela_buy:stand; mela_crowd:stand
+background,sky_jungal,story/bgs or drive_bgs (3840x2160),,,,,900,,sky
+background,12_village,story/bgs or drive_bgs (3840x2160),,,,,1150,,village12
+background,BG03_Winter_Mohalla_Lane,story/bgs or drive_bgs (3840x2160),,,,,756,,lane; arrive
+background,BG04_Neighbor_Window_Exterior,story/bgs or drive_bgs (3840x2160),,,,,722,,window; window_smoke
+background,BG01_Family_Kitchen_Day,story/bgs or drive_bgs (3840x2160),,,,,912,,kitchen
+background,village_kheat,story/bgs or drive_bgs (3840x2160),,,,,700,,khet
+background,village_h_int,story/bgs or drive_bgs (3840x2160),,,,,560,,hut; hut_maa; hut_empty
+background,BG02_Family_Courtyard_Day,story/bgs or drive_bgs (3840x2160),,,,,640,,court3; court_ration; court_simran; court_kr; family
+background,BG09_Riya_Heater_Bedroom,story/bgs or drive_bgs (3840x2160),,,,,408,,riya_room; kamla_sleep; riya_wake; riya_phone
+background,BG07_Meera_Bedroom_Day,story/bgs or drive_bgs (3840x2160),,,,,450,,kambal; bed_day
+background,BG06_Family_Dining_Room,story/bgs or drive_bgs (3840x2160),,,,,486,,dine_men; dine_all; dining6; dining6_r; dine_taste
+background,village_chopal,story/bgs or drive_bgs (3840x2160),,,,,1100,,chopal_pair
+background,BG08_Meera_Bedroom_Night,story/bgs or drive_bgs (3840x2160),,,,,450,,bed_night; theft; apology
+background,BG12_Hariprasad_Sickroom,story/bgs or drive_bgs (3840x2160),,,,,456,,sick_night; sick_day; sick_doc
+background,BG11_Secret_Backyard_Night,story/bgs or drive_bgs (3840x2160),,,,,641,,yard; yard_conf; yard_hari
+background,BG15_Khichdi_Thela_Morning,story/bgs or drive_bgs (3840x2160),,,,,960,,thela_empty; thela
+background,BG13_Family_Kitchen_Night,story/bgs or drive_bgs (3840x2160),,,,,912,,kitchen_night; riya_cook; riya_cook_smoke
+background,BG14_Winter_Food_Mela,story/bgs or drive_bgs (3840x2160),,,,,836,,mela_crowd; mela_riya; mela_meera; mela_buy; mela_kamla
+prop,chulha,props2.py (drawn) / FLA library,,,,,,,hut; hut_empty; hut_maa; yard_conf; yard_hari
+prop,masala_bowl,props2.py (drawn) / FLA library,,,,,,,hut_maa
+prop,dibbi,props2.py (drawn) / FLA library,,,,,,,apology; arrive; kitchen_night; riya_cook; theft
+prop,plate,props2.py (drawn) / FLA library,,,,,,,dine_all; dine_men; mela_crowd
+prop,dabba,props2.py (drawn) / FLA library,,,,,,,dine_all; dine_men; dine_taste; mela_buy; mela_meera
+prop,sack_bajra,props2.py (drawn) / FLA library,,,,,,,court_ration
+prop,sack_ghee,props2.py (drawn) / FLA library,,,,,,,court_ration
+prop,plate_burnt,props2.py (drawn) / FLA library,,,,,,,dine_taste
+prop,katori,props2.py (drawn) / FLA library,,,,,,,mela_buy; mela_crowd
+prop,paneer,props2.py (drawn) / FLA library,,,,,,,mela_kamla; mela_riya

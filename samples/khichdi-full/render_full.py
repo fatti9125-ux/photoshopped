@@ -790,7 +790,7 @@ def actor_state(story, a, f, t):
     if a['mode'] == 'stand' and 'hold' in c and holding(a, t): pose, pf = c['hold']       # arm out, object on the open palm
     if a['mode'] == 'lie': pf = 0
     seq = story.mouths.get(role); mouth = mouth_key(seq, f) if seq else 0
-    b = blink_state(f, zlib.crc32(role.encode()) % 57); eye = 'closed' if b == 'closed' else ('half' if b in ('lid45', 'lid80') else 'open')
+    b = blink_state(f, zlib.crc32(role.encode()) % 40, period=40); eye = 'closed' if b == 'closed' else ('half' if b in ('lid45', 'lid80') else 'open')
     if a.get('sleep'): eye, mouth = 'closed', 0
     return c['rig'], pose, pf, mouth, eye
 
