@@ -45,7 +45,7 @@ The folder name changes with version and language. A JSFL file containing `fl.tr
 
 ## 2. Hindi cartoon tasks → which script
 
-Timing targets come from the hindi-cartoon-animation skill: 30 fps, animated **on ones**, blink every ≈57 frames, a speaker never fully static for more than ~2 s.
+Timing targets come from the hindi-cartoon-animation skill: 30 fps, animated **on ones**, blink every ≈40 frames (≈1.3 s; the 49-clip reference measures 1.2–1.4 s, ~8 frames per blink), a speaker never fully static for more than ~2 s.
 
 | Story-video task | Use | Notes |
 |---|---|---|
@@ -250,23 +250,25 @@ The repo can render `.fla` character rigs in this Linux box, frame by frame, syn
 
 ### 6.3 No cut faces: the camera solver
 - Measure a **head box** per pose from the rig render: the top 17 % of a standing figure, keeping only the column run under the topmost pixel. Set it by hand when a prop rises above the head (e.g. a tall chair back: `HEAD_PX`).
-- Framing by head heights: `cu` view = 3.0 heads, `mcu` 4.3, `ms` 6.4, then the headroom rule below. Single shots get look room on the side the character faces. Measure seated poses whose library symbol is drawn smaller (`POSE_ADJ`) with the head band divided by that factor, or the head box swallows the shoulders and the shot comes out wide.
+- Framing by head heights, measured on the 49-clip reference pack (`samples/reference-analysis/`): `cu` view = 1.65 heads (head 0.61 of the frame height), `mcu` 2.5 (0.40), `ms` 3.5 (0.29), two-shot 5 heads (0.20). Singles are **centred** (head-centre x 0.47–0.55, look room only 3 % toward the facing side). Measure seated poses whose library symbol is drawn smaller (`POSE_ADJ`) with the head band divided by that factor, or the head box swallows the shoulders and the shot comes out wide.
 - For any head that is partly inside, shift sideways to include or exclude it, whichever is the smaller move that keeps the focus heads in; otherwise widen 8 %.
 - Accept a push-in or pan only if all 13 samples along the move are clean. Edges interpolate linearly, so a head inside both end frames stays inside throughout.
 - Run `render_full.py --check` before rendering. It must report `0 with a cut head; 0 where the speaker is not in frame`.
 - **Framing faults beyond cut heads** (checked on every non-wide shot, extras included):
   - *edge sliver*: a figure with under 40 % of its body in frame and under 8 % of the frame width visible (a strip of sari, a lone hand) → shift until it is fully in or fully out;
   - *headless body*: a body in frame whose head is above the top edge → reframe;
-  - *headroom*: the top of the framed head sits within 10 % (`cu`), 13 % (`mcu`), 18 % (`ms`) of the frame height from the top. Move the frame down; when the bottom of the painting is reached, go tighter instead.
+  - *headroom*: the top of the framed head sits within 8 % (`cu`), 13 % (`mcu`), 15 % (`ms`) of the frame height from the top. Move the frame down; when the bottom of the painting is reached, go tighter instead.
   - If no clean framing exists, keep only the heads whole. Never fall back to widening a single into a full-plate wide.
 - **No jump cuts.** Two consecutive shots of one set must differ by ≥ 25 % in size or ≥ 15 % of the frame in position. Otherwise re-solve the later one at another size (`ms → mcu/cu`, `mcu → cu/ms`, `two → mcu/ms`). `--check` reports `JUMP` and `LOOSE` lines; both must be 0.
-- **Vary the move.** Under 2.2 s: a 1.5–3 % creep. Two-shots: a sideways drift (3.5–5 %) toward the speaker with a 3 % push. Singles alternate a push with a drift into the side the character looks at. Close-ups creep 4–7 %. Wides alternate an eased push with a slow pan. All moves use smoothstep easing; 13 samples along the move must stay clean.
-- **Over-the-shoulder (`ots`): the real "camera angle" of a dialogue.** Frame the speaker as an `mcu` on one third (head centre at 34 % or 66 % of the width). Cheat the listener into the near foreground on the other side: same rig and facing, 1.3× the speaker's head size, head top at 24 % of the frame height, head centre 10 % in from the edge. Draw the listener on its own layer with a Gaussian blur of 5 px and 0.78 brightness. Hide the listener's real copy for that shot. Use it:
-  - for a `two` whose heads are more than 40 % of the frame apart (the empty-middle two-shot);
-  - for every other `ms` of a line that has a listener;
-  - never for two `ots` shots in a row in one set, never when the listener is behind a window or seated, and never when another head would sit behind the foreground figure.
-
-- **Review like a jury.** After each render, build a contact sheet of every shot (frames at 15 % and 85 % of each shot, labelled with time, set, type and focus) and read all of it before sending. Look for slivers, headless bodies, headroom, jump cuts, empty two-shots and objects crossing the end card. Take test stills at non-round times (e.g. 146.37 s): blinks run on a 60-frame cycle, so stills at whole seconds all land on the same blink phase and can show a character with shut eyes in every still. The make → review → revise loop is taken from mg-styles-15's `rubric.md`.
+- **Camera grammar from the reference** (`samples/reference-analysis/style_and_camera_rules.md`):
+  - dialogue singles (`cu`/`mcu`/`ms`) are **locked off**: no push, creep or drift;
+  - wides and two-shots move at **one constant rate, no easing** (`cfg.EASE = lin`): wides push in 0.7–1.8 %/s, two-shots push in or pull out (0.5–1.4 %/s); no move faster than 4 %/s (`MAX_ZOOM`) unless a shot is flagged `fast` for a real dramatic beat;
+  - **dip to black at every change of place or time**: 14 frames down, exactly 1 black frame, 14 frames up (`dip()`); dips closer than 3 s become hard cuts; inside a place, hard cuts only, no dissolves or white flashes;
+  - after a dip, open on a two-shot or wide that pushes in (`open_wide`), then cut to the singles;
+  - one setup per speaker: two singles of the same speaker in a row are one longer shot (reference singles run 5–28 s); a long line alternates single ↔ two-shot.
+- **No over-the-shoulder, foreground-listener, Dutch, overhead, low-angle, split-screen or orbiting shots**: none of the 37 reference sequences uses them. `make_ots` exists but `USE_OTS = False`. No shake, particles, wobble or zooms as filler.
+- **Staging checks per shot** (`samples/reference-analysis/tools/scene_plan.py` writes them into `scene_plan.csv`; the reject column must say `pass`): seat support under every seated person, the speaker faces the addressee (the turn's listener, on or off screen), feet on the floor line, held objects on the hold pose, no moving single, no zoom above the cap, no cut head.
+- **Review like a jury.** After each render, build a contact sheet of every shot (frames at 15 % and 85 % of each shot, labelled with time, set, type and focus) and read all of it before sending. Look for slivers, headless bodies, headroom, jump cuts, empty two-shots and objects crossing the end card. Take test stills at non-round times (e.g. 146.37 s): blinks run on a 40-frame cycle, so stills at whole seconds all land on the same blink phase and can show a character with shut eyes in every still. The make → review → revise loop is taken from mg-styles-15's `rubric.md`.
 
 ### 6.4 Variety and sets
 - Define sets as background plus blocking (position, floor line, height, facing, tint) and reuse them across scenes. Mirror rigs to make characters face each other; `native` records which way each rig faces.

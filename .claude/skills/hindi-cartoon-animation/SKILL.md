@@ -20,7 +20,7 @@ Visual references live in `references/`:
 |---|---|---|
 | Technique | 2D **cutout / bone-rigged puppet** (Cartoon-Animator / Moho-type). Body parts are separate layers rotated on pivots; mouths, eyes, hands are **sprite swaps**. | Never re-draw a character per frame. Rig once, animate by rotation + sprite swap. |
 | Frame rate | 30 fps, animated **on ones** (28–30 new frames/s in 80 % of shots). | Tween everything every frame. No "on twos" stepping. |
-| True freezes | Rare. Longest frame-identical hold measured: 62 frames (2 s, a quiet thought-insert in clip 10). Typical max hold inside a shot: 4–20 frames. | Something always moves: camera drift, head sway, blink, steam. Never leave a fully static frame longer than ~2 s. |
+| True freezes | Rare. Longest frame-identical hold measured: 62 frames (2 s, a quiet thought-insert in clip 10). Typical max hold inside a shot: 4–20 frames. | Something always moves: head sway, blink, mouth, gesture loop, steam (dialogue singles are locked off, so the life comes from the character, not the camera). Never leave a fully static frame longer than ~2 s. |
 | Resolution / aspect | 854×480 (16:9). | Compose for 16:9; characters fill 60–90 % of frame height in mid shots. |
 | Line & colour | Thin dark outlines, flat fills + soft airbrush cheek/neck shading, saturated costume colours, warm skin. | Keep outline weight and shading identical across all shots. |
 | Backgrounds | Painted, semi-realistic, softer and slightly blurrier than characters (depth separation). | BG is a still plate; only the camera moves over it. |
@@ -74,7 +74,7 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 | **Normal sizes** | Characters are small and natural against the set: one fixed size per character, scaled by depth from the plate's horizon. Two people at the same depth are the same height (a saas is never tiny next to a giant bahu). Zoom the camera; don't enlarge people. |
 | **Face the addressee** | The speaker turns toward the person spoken to (saas → bahu, Riya → Rohan), also when handing something over. |
 | **Clean frame edges** | No strip of a half-seen person at the frame edge (a figure is ≥ 40 % in or fully out), no body without its head, and the framed head's top near the top of the frame (no big empty wall above a close-up). |
-| **Real angles in dialogue** | Alternate the single on the speaker with an over-the-shoulder: the listener large, soft and slightly dark in the near foreground on one side, the speaker sharp on the other third. Replace two-shots that leave an empty middle with it. Never cut between two framings of nearly the same size and position (jump cut). |
+| **Reference camera grammar** | Measured on a 49-clip reference (`samples/reference-analysis/`). Each place has a few fixed setups: a wide, a two-shot (heads ≈0.20 H, facing each other, the gap filled with props) and one **centred, locked-off single per speaker** (head 0.35–0.53 H, hair 0.06–0.17 H below the top). Singles never move. Wides and two-shots push in or pull out slowly at a constant rate (≈1–2 %/s). Every change of place or time is a dip to black (14 frames down, 1 black frame, 14 up). No over-the-shoulder, Dutch, overhead or split-screen shots. Never cut between two framings of nearly the same size and position (jump cut). |
 | Thoughts | White cloud bubble with 3–4 trailing circles pointing to the head; bubble contains a small portrait of the person being thought about. Bubble gently bobs; thinker holds a worried face (clips 08, 10, 11, 14, 15). |
 
 ---
@@ -103,7 +103,7 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 
 ### 4.3 Eye blink — see `frame-strips/blink-timer_clip15.jpg`
 - **Blink shape sequence (≈ 8 frames total)**: open → half-lid (1 f) → ¾ lid (1 f) → **closed lids, drawn as skin-coloured ovals with outline (3 f)** → ¾ (1 f) → half (1 f) → open.
-- **Frequency**: automatic timer, **every ≈ 57 frames (≈ 1.9 s)** on solo shots (clip 15 measured: blinks at frames 27, 132, 189, 198, 255, 312, 369, 426). Occasionally a **double blink** (two blinks ~9 frames apart).
+- **Frequency**: automatic timer, **every ≈ 40 frames (≈ 1.3 s)**: the 49-clip reference measures blinks of ~8 frames (1 half, 4–5 closed, 2 half) every 1.2–1.4 s, regular, for speakers and listeners alike. The older 15-clip set measured ≈ 57 frames (clip 15 measured: blinks at frames 27, 132, 189, 198, 255, 312, 369, 426). Occasionally a **double blink** (two blinks ~9 frames apart).
 - Both eyes always blink together. Offset different characters' timers so a group never blinks in unison.
 - Also blink on every big head turn and at the start of a new line of dialogue.
 
@@ -211,7 +211,7 @@ Keep the CHARACTER LOCK text **identical** (copy-paste) for every shot of that c
 - [ ] Only the active speaker's mouth moves; mouth shapes held 4–6 frames; returns to closed at phrase breaks.
 - [ ] Every visible character blinks roughly every 2 s (8-frame blink), timers not synchronised.
 - [ ] Listeners look at the speaker; eye/head turns take 4–8 frames.
-- [ ] No frame-identical freeze longer than ~2 s; camera drift or idle sway present.
+- [ ] No frame-identical freeze longer than ~2 s; idle sway, blinks and gesture loops present (singles stay locked off).
 - [ ] Walks: 14–15 f per step, no foot sliding, arms counter-swing.
 - [ ] Seated: hips/legs locked, only upper body animates.
 - [ ] Props held by hands stay parented (plates, broom, phone, banknote, bag).
