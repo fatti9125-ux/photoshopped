@@ -261,7 +261,7 @@ def el_xml(s):
                 f'<Edge fillStyle1="1" edges="!{x0} {y0}|{x1} {y0}!{x1} {y0}|{x1} {y1}!{x1} {y1}|{x0} {y1}!{x0} {y1}|{x0} {y0}"/></edges></DOMShape>')
     a, b, c, d, tx, ty = m
     mx = ' '.join(f'{k}="{fnum(v)}"' for k, v, dflt in (('a', a, 1), ('b', b, 0), ('c', c, 0), ('d', d, 1), ('tx', tx, 0), ('ty', ty, 0)) if abs(v - dflt) > 1e-6)
-    inner = f'<matrix><Matrix {mx}/></matrix>' if mx else ''
+    inner = f'<matrix><Matrix {mx}/></matrix>' if mx else '<matrix><Matrix/></matrix>'
     if kind == 'bmp': return f'<DOMBitmapInstance libraryItemName="{item}">{inner}</DOMBitmapInstance>'
     if tp: inner += f'<transformationPoint><Point x="{fnum(tp[0])}" y="{fnum(tp[1])}"/></transformationPoint>'
     if col:
