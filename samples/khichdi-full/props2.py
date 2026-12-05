@@ -56,20 +56,24 @@ def plate(w, kind='khichdi'):
 def katori(w, full=True):
     W = w * SS; H = int(W * 0.72); img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img, 'RGBA'); lw = max(3, int(W * 0.02))
     cx, cy, rx = W / 2, H * 0.32, W * 0.46; ry = rx * 0.36
-    d.chord([cx - rx, cy - ry, cx + rx, cy + ry * 3.1], 0, 180, fill=(168, 170, 178, 255), outline=OUT, width=lw)
+    d.chord([cx - rx, cy - ry * 2.5, cx + rx, cy + ry * 2.5], 0, 180, fill=(168, 170, 178, 255), outline=OUT, width=lw)
     _ell(d, cx, cy, rx, ry, fill=(218, 221, 229, 255), outline=OUT, width=lw)
     if full: img.alpha_composite(_khichdi_surface(W, H, rx * 0.86, ry * 0.78, cx, cy + ry * 0.05, seed=3))
     else: _ell(d, cx, cy + ry * 0.05, rx * 0.86, ry * 0.78, fill=(150, 152, 160, 255))
     sh = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ImageDraw.Draw(sh).ellipse([cx - rx * 0.8, cy + ry * 0.9, cx - rx * 0.45, cy + ry * 2.2], fill=(255, 255, 255, 110))
     img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(rx * 0.05)))
-    return _down(img, w)
+    return _down(_trim_bottom(img), w)
+
+def _trim_bottom(img):
+    bb = img.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox()
+    return img.crop((0, 0, img.width, bb[3])) if bb else img
 
 @functools.lru_cache(maxsize=8)
 def masala_bowl(w):
     """Maa's brass bowl with her secret masala: bhuni ajwain, haldi, kali mirch, a lump of gud"""
     W = w * SS; H = int(W * 0.95); img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img, 'RGBA'); lw = max(3, int(W * 0.014))
     cx, cy, rx = W / 2, H * 0.52, W * 0.46; ry = rx * 0.34
-    d.chord([cx - rx, cy - ry, cx + rx, cy + ry * 2.6], 0, 180, fill=(176, 120, 36, 255), outline=OUT, width=lw)        # brass body
+    d.chord([cx - rx, cy - ry * 2.6, cx + rx, cy + ry * 2.6], 0, 180, fill=(176, 120, 36, 255), outline=OUT, width=lw)        # brass body
     sh = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ImageDraw.Draw(sh).ellipse([cx - rx * 0.75, cy + ry * 0.5, cx - rx * 0.3, cy + ry * 2.0], fill=(255, 226, 140, 140))
     img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(rx * 0.06)))
     _ell(d, cx, cy, rx, ry, fill=(226, 172, 70, 255), outline=OUT, width=lw)
@@ -79,7 +83,7 @@ def masala_bowl(w):
     _heap(d, img, cx + rx * 0.22, cy - ry * 0.02, u * 1.35, u * 0.48, (128, 112, 70), (176, 160, 110), (90, 78, 44), 2,
           ([(96, 84, 50), (160, 146, 98), (70, 60, 36)], (u * 0.05, u * 0.09)))                                                      # ajwain
     _peppercorns(d, [(cx - rx * 0.05 + u * 0.5 * math.cos(k * 2.1) * (k % 3), cy + ry * 0.45 + u * 0.2 * math.sin(k * 2.1) * (k % 3)) for k in range(9)], u * 0.16)
-    return _down(img, w)
+    return _down(_trim_bottom(img), w)
 
 @functools.lru_cache(maxsize=8)
 def kadhai_burnt(w):
@@ -121,7 +125,7 @@ def dabba(w):
 def paneer_bowl(w):
     W = w * SS; H = int(W * 0.62); img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img, 'RGBA'); lw = max(3, int(W * 0.014))
     cx, cy, rx = W / 2, H * 0.35, W * 0.46; ry = rx * 0.34
-    d.chord([cx - rx, cy - ry, cx + rx, cy + ry * 2.6], 0, 180, fill=(196, 198, 206, 255), outline=OUT, width=lw)
+    d.chord([cx - rx, cy - ry * 2.6, cx + rx, cy + ry * 2.6], 0, 180, fill=(196, 198, 206, 255), outline=OUT, width=lw)   # body hangs from the rim's middle line
     _ell(d, cx, cy, rx, ry, fill=(220, 222, 230, 255), outline=OUT, width=lw)
     _ell(d, cx, cy + ry * 0.05, rx * 0.86, ry * 0.8, fill=(206, 104, 40, 255))
     r = _rng(9)
@@ -129,7 +133,7 @@ def paneer_bowl(w):
         x = cx + r.uniform(-0.6, 0.6) * rx; y = cy + r.uniform(-0.45, 0.45) * ry; s = rx * 0.1
         d.rectangle([x - s, y - s * 0.6, x + s, y + s * 0.6], fill=(248, 240, 220, 255), outline=(150, 90, 40, 255), width=lw // 2)
     d.line([cx - rx * 0.5, cy - ry * 0.2, cx + rx * 0.4, cy + ry * 0.1], fill=(250, 250, 240, 200), width=int(W * 0.01))
-    return _down(img, w)
+    return _down(_trim_bottom(img), w)
 
 @functools.lru_cache(maxsize=4)
 def money(w, value=50):

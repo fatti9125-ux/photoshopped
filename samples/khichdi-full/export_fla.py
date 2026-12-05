@@ -438,8 +438,7 @@ class ShotBuilder:
     def actor(self, a):
         z = a.get('z', a['floor']); c = CAST[a['role']]; role = a['role']
         seq = STORY.mouths.get(role)
-        act, shadow, held, steam_h, overlay, phone, steam_rel = ([None] * self.n for _ in range(7))
-        mask_rect = None
+        act, shadow, held, steam_h, phone, steam_rel = ([None] * self.n for _ in range(6))
         for i, (F, t) in enumerate(self.times()):
             b = R.live(a, t)
             if b is None: continue
@@ -481,9 +480,7 @@ class ShotBuilder:
                 px, py, rc = R.palm_grip(ensure_state_png(rig, pose, pf), c['native'])
                 if flip: px = W - px; rc = (W - rc[2], rc[1], W - rc[0], rc[3])
                 wx, wy = Lw + px * k, Tw + py * k
-                held[i], steam_h[i] = self.prop_state(hp['kind'], wx, wy + hp.get('sink', 0.022) * H, hp.get('w', 0.10) * H, hp.get('steam'), role)
-                if not ang and hp.get('w', 0.10) <= 0.11:
-                    overlay[i] = st; mask_rect = mask_rect or (Lw + rc[0] * k, Tw + rc[1] * k, Lw + rc[2] * k, Tw + rc[3] * k)
+                held[i], steam_h[i] = self.prop_state(hp['kind'], wx, wy + hp.get('sink', R.HOLD_SINK) * H, hp.get('w', 0.10) * H, hp.get('steam'), role)
             elif hp:
                 hold = dict(dict(fx=0.17, fy=0.50), **hp); sg = (1 if c['native'] == 'right' else -1) * (1 if R.facing(b) == c['native'] else -1)
                 x = X_ + hold['fx'] * H * sg; y = Yf - hold['fy'] * H
@@ -501,7 +498,6 @@ class ShotBuilder:
         self.add(z, f'{role} shadow', shadow)
         self.add(z, role, act, mask=clip)
         self.add(z, f'{role} holds', held)
-        if mask_rect: self.add(z, f'{role} fingers', overlay, mask=mask_rect)
         self.add(z, f'{role} steam', steam_h)
         self.add(z, f'{role} phone', phone)
         self.add(z, f'{role} steam2', steam_rel)

@@ -288,11 +288,12 @@ SETS = {
                        actors=dining([('Vikram', 1250, 'right', dict(eat=True)), ('Rohan', 1950, 'left', {}), ('Hariprasad', 2650, 'left', dict(eat=True))],
                                      [('plate', 1250, 0.26), ('plate', 2650, 0.26), ('dabba', 1950, 0.17)], x0=900, x1=2980)),
     'dine_all':   dict(bg='BG06_Family_Dining_Room',
-                       actors=dining([('Hariprasad', 860, 'right', dict(eat=True)), ('Vikram', 1280, 'right', dict(eat=True)),
-                                      ('Rohan', 1700, 'right', {}), ('Kamla Devi', 2160, 'right', dict(eat=True)),
-                                      ('Riya', 2600, 'left', {}), ('Meera', 3020, 'left', {})],
-                                     [('plate', 860, 0.25), ('plate', 1280, 0.25), ('plate', 1700, 0.25), ('plate', 2160, 0.25),
-                                      ('plate', 2600, 0.25), ('plate', 3020, 0.25), ('dabba', 1920, 0.16)], x0=600, x1=3260)),
+                       # a wider gap between Kamla Devi and Riya: the saas talks with her arm out and must not reach over her bahu
+                       actors=dining([('Hariprasad', 760, 'right', dict(eat=True)), ('Vikram', 1170, 'right', dict(eat=True)),
+                                      ('Rohan', 1580, 'right', {}), ('Kamla Devi', 1990, 'right', dict(eat=True)),
+                                      ('Riya', 2660, 'left', {}), ('Meera', 3080, 'left', {})],
+                                     [('plate', 760, 0.25), ('plate', 1170, 0.25), ('plate', 1580, 0.25), ('plate', 1990, 0.25),
+                                      ('plate', 2660, 0.25), ('plate', 3080, 0.25), ('dabba', 2325, 0.16)], x0=500, x1=3320)),
     # ===== scene 4 =====
     'court_ration': dict(bg='BG02_Family_Courtyard_Day',
                        actors=[A('Meera', 750, 1500, face='right'), A('Kamla Devi', 1650, 1510, face='right'), A('Riya', 2450, 1520, face='left'),
@@ -319,15 +320,16 @@ SETS = {
                        actors=[chulha(1500, 1500, 300), A('Meera', 1120, 1490, face='right', tint=FIRE),
                                A('Kamla Devi', 2250, 1500, face='left', tint=NIGHT), A('Riya', 2950, 1510, face='left', tint=NIGHT)]),
     'yard_hari':  dict(bg='BG11_Secret_Backyard_Night', glow=(1500, 1400, 900),
-                       actors=[chulha(1500, 1500, 300), A('Hariprasad', 620, 1480, face='right', tint=NIGHT, cough=True),
+                       actors=[chulha(1500, 1500, 300), A('Hariprasad', 450, 1480, face='right', tint=NIGHT, cough=True),
                                A('Meera', 1120, 1490, face='right', tint=FIRE), A('Kamla Devi', 2250, 1500, face='left', tint=NIGHT),
                                A('Riya', 2950, 1510, face='left', tint=NIGHT)]),
     # ===== scene 6 =====
     'thela_empty': dict(bg='BG15_Khichdi_Thela_Morning', fog=[GROUND_FOG], actors=[A('Rohan', 1750, 1700, face='left')]),
-    'dining6':    dict(bg='BG06_Family_Dining_Room', actors=[A('Kamla Devi', 650, 1550, face='right'), A('Vikram', 1300, 1560, face='right'),
-                       A('Riya', 2000, 1560, face='left'), A('Rohan', 2700, 1570, face='left'), A('Simran', 3350, 1570, face='left')]),
-    'dining6_r':  dict(bg='BG06_Family_Dining_Room', actors=[A('Kamla Devi', 650, 1550, face='right'), A('Vikram', 1300, 1560, face='right'),
-                       A('Riya', 2000, 1560, face='right'), A('Rohan', 2700, 1570, face='left'), A('Simran', 3350, 1570, face='left')]),
+    # spaced so a talking arm stops short of the next person (reach_check: arm reach + 0.2 H)
+    'dining6':    dict(bg='BG06_Family_Dining_Room', actors=[A('Kamla Devi', 450, 1550, face='right'), A('Vikram', 1250, 1560, face='right'),
+                       A('Riya', 2000, 1560, face='left'), A('Rohan', 2780, 1570, face='left'), A('Simran', 3450, 1570, face='left')]),
+    'dining6_r':  dict(bg='BG06_Family_Dining_Room', actors=[A('Kamla Devi', 450, 1550, face='right'), A('Vikram', 1250, 1560, face='right'),
+                       A('Riya', 2000, 1560, face='right'), A('Rohan', 2780, 1570, face='left'), A('Simran', 3450, 1570, face='left')]),
     'riya_phone': dict(bg='BG09_Riya_Heater_Bedroom', glow=(3380, 1150, 700), actors=[A('Riya', 2450, 1480, face='left', phone=True), A('Kamla Devi', 1550, 1470, face='right')]),
     # ===== scene 7 =====
     'theft':      dict(bg='BG08_Meera_Bedroom_Night',
@@ -339,23 +341,23 @@ SETS = {
     'riya_cook_smoke': dict(bg='BG13_Family_Kitchen_Night', glow=(3250, 1250, 800), blacksmoke=[(3150, 1050, 120), (2300, 800, 300)],
                        actors=[dict(role='_hearth', x=3150, floor=1300, z=1300, holes=[(3155, 1328), (3410, 1328)], fw=95, kadhai=(3165, 1170, 300), burnt=True), A('Riya', 2720, 1700, face='right')]),
     'dine_taste': dict(bg='BG06_Family_Dining_Room',
-                       actors=dining([('Hariprasad', 1000, 'right', dict(eat=True)), ('Vikram', 1500, 'right', {}),
-                                      ('Kamla Devi', 2100, 'right', {}), ('Riya', 2650, 'left', {})],
-                                     [('plate_burnt', 1000, 0.26), ('plate_burnt', 1500, 0.26), ('plate_burnt', 2100, 0.26), ('dabba', 2650, 0.17)],
-                                     x0=720, x1=2950)),
+                       actors=dining([('Hariprasad', 880, 'right', dict(eat=True)), ('Vikram', 1380, 'right', {}),
+                                      ('Kamla Devi', 2100, 'right', {}), ('Riya', 2860, 'left', {})],
+                                     [('plate_burnt', 880, 0.26), ('plate_burnt', 1380, 0.26), ('plate_burnt', 2100, 0.26), ('dabba', 2860, 0.17)],
+                                     x0=600, x1=3160)),
     'window_smoke': dict(bg='BG04_Neighbor_Window_Exterior', blacksmoke=[(3500, 900, 140)],
                        actors=[A('Shanti', 1000, 1600, clip_y=1112, shadow=False, z=0), A('Neelam', 2500, 1720, face='left', z=1)]),
     'court_simran': dict(bg='BG02_Family_Courtyard_Day', actors=[A('Kamla Devi', 1100, 1510, face='right'), A('Riya', 1800, 1520, face='right'),
                        A('Simran', 2600, 1530, face='left'), A('Meera', 3300, 1520, face='left')]),
     # ===== scene 8: mela =====
     'mela_crowd': dict(bg='BG14_Winter_Food_Mela', fog=[dict(y=1500, th=260, a=0.18)], actors=[]),         # crowd filled in below
-    'mela_riya':  dict(bg='BG14_Winter_Food_Mela', actors=[A('Riya', 1900, 1640, face='right', hold=dict(kind='paneer', w=0.16))]),
+    'mela_riya':  dict(bg='BG14_Winter_Food_Mela', actors=[A('Riya', 1900, 1640, face='right', hold=dict(kind='paneer', w=0.13))]),
     'court_kr':   dict(bg='BG02_Family_Courtyard_Day', actors=[A('Kamla Devi', 1700, 1510, face='right'), A('Riya', 2500, 1520, face='left')]),
     'mela_meera': dict(bg='BG14_Winter_Food_Mela', wisps=(1900, 1250),
-                       actors=[A('Meera', 1850, 1620, face='right', hold=dict(kind='dabba', w=0.17, steam=True)),
+                       actors=[A('Meera', 1850, 1620, face='right', hold=dict(kind='dabba', w=0.15, steam=True)),
                                A('Shanti', 3050, 1560, face='left'), A('Neelam', 3550, 1570, face='left')]),
     'mela_buy':   dict(bg='BG14_Winter_Food_Mela', wisps=(1900, 1250), actors=[]),                                # filled below
-    'mela_kamla': dict(bg='BG14_Winter_Food_Mela', actors=[A('Kamla Devi', 1300, 1600, face='right', hold=dict(kind='paneer', w=0.16)),
+    'mela_kamla': dict(bg='BG14_Winter_Food_Mela', actors=[A('Kamla Devi', 1300, 1600, face='right', hold=dict(kind='paneer', w=0.13)),
                        A('Riya', 650, 1590, face='right')]),
     # ===== scene 9 =====
     'apology':    dict(bg='BG08_Meera_Bedroom_Night', actors=[A('Meera', 1900, 1480, face='right'), A('Kamla Devi', 2750, 1490, face='left',
@@ -367,15 +369,15 @@ SETS = {
 }
 def _mela_crowd():
     # villagers at the stalls and in the middle, feet on the ground, plates and katoris on their open palms
-    K = lambda w=0.10: dict(kind='katori', w=w); PL = lambda: dict(kind='plate', w=0.20)
+    K = lambda w=0.10: dict(kind='katori', w=w); PL = lambda: dict(kind='plate', w=0.17)
     return [A('Gopal', 560, 1600, face='right', hold=K()), A('Sunita', 1050, 1520, face='left'), A('Kisan', 1400, 1470, face='right'),
             A('Ramu', 300, 1720, face='right', hold=PL()), A('Amma', 1750, 1450, face='right'), A('Kaki', 1950, 1460, face='left'),
             A('Chotu', 2280, 1560, face='left', hold=K(0.12)), A('Babu', 2820, 1640, face='left', hold=K()),
             A('Shanti', 3080, 1540, face='right', hold=PL()), A('Neelam', 3480, 1660, face='left')]
 SETS['mela_crowd']['actors'] = _mela_crowd()
-SETS['mela_buy']['actors'] = [A('Meera', 1850, 1620, face='right', hold=dict(kind='dabba', w=0.17, steam=True)),
+SETS['mela_buy']['actors'] = [A('Meera', 1850, 1620, face='right', hold=dict(kind='dabba', w=0.15, steam=True)),
     A('Shanti', 2720, 1600, face='left', hold=dict(kind='katori', w=0.10)), A('Neelam', 3320, 1580, face='left', hold=dict(kind='katori', w=0.10)),
-    A('Sunita', 2380, 1470, face='left'), A('Babu', 1250, 1560, face='right', hold=dict(kind='katori', w=0.10)),
+    A('Sunita', 520, 1450, face='right'), A('Babu', 1250, 1560, face='right', hold=dict(kind='katori', w=0.10)),
     A('Kisan', 3500, 1460, face='left'), A('Gopal', 3700, 1520, face='left', hold=dict(kind='katori', w=0.10)),
     A('Kaki', 800, 1520, face='right')]
 
@@ -558,7 +560,7 @@ PLAN = [
     P(15, talk('dine_men', ['two'], listener='Vikram')),
     P(16, talk('dine_men', ['mcu', 'ms'])),
     P(17, S('dine_all', 'wide', w=0.7), talk('dine_all', ['ms', 'two', 'mcu'], listener='Riya')),
-    P(18, talk('dine_all', ['ms', 'two'], listener='Meera', faces={'Riya': 'right'})),
+    P(18, talk('dine_all', ['ms', 'two'], listener='Kamla Devi')),           # Riya answers her saas: she faces Kamla Devi
     P(19, S('dine_all', 'ms', 'Meera'), INS('dibbi', at='Usne apni dibbi', bg=GREEN, close=1.2),
           S('dine_all', 'ms', 'Hariprasad', at='Lekin sasur', acts={'Hariprasad': dict(eat=False)}, plates={0: 'plate_empty'}),
           S('dine_all', 'cu', 'Hariprasad', at='Aur unki aankhon', acts={'Hariprasad': dict(eat=False)}, plates={0: 'plate_empty'})),
@@ -879,6 +881,8 @@ _PTS = {}
 def _mask(path):
     a = np.asarray(Image.open(path).getchannel('A')) > 128; rows = np.where(a.any(1))[0]; return a, rows.min(), rows.max()
 
+HOLD_SINK = 0.004              # a held object's bottom this far (x H) below the palm's top line: it rests on the palm
+
 def palm_grip(path, native):
     """where a held object sits in the open hand of an arm-out pose, in pose pixels of the unflipped image: the rest point
     (x, y) is the lowest point of the hand's top outline between the fingertips and the thumb (the cupped palm, not the
@@ -899,7 +903,9 @@ def palm_grip(path, native):
         rest_y, rest_d = (max(t_ for t_, _ in va), mid) if va else (thumb_y, thumb_d * 0.6)
         x_tip, x_th = ext, ext + sg * (thumb_d + 0.02 * h)
         rect = (min(x_tip, x_th) - 4, thumb_y - 6, max(x_tip, x_th) + 4, rest_y + 0.035 * h)
-        _PTS[k] = (float(ext + sg * rest_d), float(rest_y), tuple(float(v) for v in rect))
+        # the object is centred over the middle of the palm (under the thumb, not at the fingertips) and drawn above the hand:
+        # its bottom sits on the palm's top line, the fingertips show on one side and the wrist on the other
+        _PTS[k] = (float(ext + sg * max(thumb_d, rest_d)), float(rest_y), tuple(float(v) for v in rect))
     return _PTS[k]
 
 def palm_point(path, native):
@@ -1270,16 +1276,8 @@ class Full(Story):
             px, py, rc = palm_grip(spath, c['native'])
             if flip: px = im.width - px; rc = (im.width - rc[2], rc[1], im.width - rc[0], rc[3])
             wx, wy = x0 + (L + px * s) / Z, y0 + (Tt + py * s) / Z
-            self.draw_prop(canvas, dict(role='_prop', kind=hp['kind'], x=wx, floor=wy + hp.get('sink', 0.022) * H, w=hp.get('w', 0.10) * H,
+            self.draw_prop(canvas, dict(role='_prop', kind=hp['kind'], x=wx, floor=wy + hp.get('sink', HOLD_SINK) * H, w=hp.get('w', 0.10) * H,
                                         steam=hp.get('steam'), shadow=False), t, x0, y0, Z)
-            if not ang and hp.get('w', 0.10) <= 0.11:              # a small object: fingers and thumb in front, the hand grips it
-                bx0, by0 = max(0, int(L + rc[0] * s) - ox0), max(0, int(Tt + rc[1] * s) - oy0)
-                bx1, by1 = min(spr.width, int(L + rc[2] * s) - ox0 + 1), min(spr.height, int(Tt + rc[3] * s) - oy0 + 1)
-                if bx1 - bx0 > 4 and by1 > by0:
-                    hand = spr.crop((bx0, by0, bx1, by1)); n = hand.width; fw = max(2, int(n * 0.35))
-                    ramp = np.clip(np.arange(n) / fw, 0, 1) if (facing(a) == 'right') else np.clip((n - 1 - np.arange(n)) / fw, 0, 1)
-                    al = (np.asarray(hand.getchannel('A')).astype(np.float32) * ramp[None, :]).astype(np.uint8)
-                    hand.putalpha(Image.fromarray(al)); self._paste(canvas, hand, ox0 + bx0, oy0 + by0)
         elif hp: self.held(canvas, a, dict(dict(fx=0.17, fy=0.50), **hp), t, x0, y0, Z)
         if a.get('table'):                                          # a low chowki in front of a seated eater with his thali on it
             cw = 0.40 * H; cxw = X_ + fwd * 0.10 * H; cfl = a['floor'] + 0.05 * H
