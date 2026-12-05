@@ -12,6 +12,7 @@ Usage:
   python3 fla_rig.py <xfl_dir> --sheet out.png           # contact sheet: every pose, every mouth, eyes closed
 Library use: see Rig.svg() / render_pngs().
 """
+import hashlib
 import sys, os, re, math, json, glob, copy, subprocess, functools
 import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -98,6 +99,8 @@ def decode_dat(path):
 
 # ---------------- renderer with tweens + overrides ----------------
 class RigRenderer(SvgRenderer):
+    bitmap_color = False   # apply instance colour effects (alpha, tint) to bitmaps; off for the video renderer
+
     def __init__(self, reader, overrides=None, hide=()):
         super().__init__(reader); self.ov = overrides or {}; self.hide = tuple(hide)
 
@@ -110,6 +113,13 @@ class RigRenderer(SvgRenderer):
             w, h = Image.open(png).size
             img = ET.Element('image', {'width': str(w), 'height': str(h), 'href': 'file://' + png, 'preserveAspectRatio': 'none'})
             m = get_matrix(element); g = ET.Element('g', {'transform': f"matrix({', '.join(m)})"}); g.append(img)
+            mul, off = color_effect.multiplier, color_effect.offset
+            if self.bitmap_color and (tuple(mul), tuple(off)) != ((1, 1, 1, 1), (0, 0, 0, 0)):
+                vals = ' '.join(f'{v:g}' for v in (mul[0], 0, 0, 0, off[0], 0, mul[1], 0, 0, off[1], 0, 0, mul[2], 0, off[2], 0, 0, 0, mul[3], off[3]))
+                fid = 'bc' + hashlib.md5(vals.encode()).hexdigest()[:10]
+                f = ET.Element('filter', {'id': fid, 'color-interpolation-filters': 'sRGB', 'x': '0', 'y': '0', 'width': '1', 'height': '1'})
+                ET.SubElement(f, 'feColorMatrix', {'type': 'matrix', 'values': vals})
+                img.set('filter', f'url(#{fid})'); return {fid: f}, [g]
             return {}, [g]
         if element.tag.endswith('DOMSymbolInstance'):
             name = unescape_entities(element.get('libraryItemName'))
