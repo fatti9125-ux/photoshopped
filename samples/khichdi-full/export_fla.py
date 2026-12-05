@@ -101,7 +101,7 @@ class Doc:
         self.name = name; self.dir = os.path.join(OUT, name)
         shutil.rmtree(self.dir, ignore_errors=True)
         os.makedirs(os.path.join(self.dir, 'LIBRARY')); os.makedirs(os.path.join(self.dir, 'bin'))
-        self.folders = set(); self.media = []; self.includes = []; self.items = {}; self.nid = 0; self.ndat = 0
+        self.folders = set(); self.media = []; self.includes = []; self.items = {}; self._vsrc = {}; self.nid = 0; self.ndat = 0
         self.warn = set()
 
     def iid(self): self.nid += 1; return f'6b{self.nid:06x}-{self.nid:08x}'
@@ -193,6 +193,10 @@ class Doc:
         D = [n for n in rl.closure([base]) if n in rl.R.info and reaches(n)] + ([base] if base not in memo else [])
         D = list(dict.fromkeys(D))
         for n in D:
+            if vname(n) in self.items:   # shared by another pose's variant with the same tag
+                assert self._vsrc.get(vname(n)) == (rl.rig, n), f'variant name clash: {vname(n)}'
+                continue
+            self._vsrc[vname(n)] = (rl.rig, n)
             x = rl.xml(n)
             if drop:
                 def kill(m):
@@ -217,6 +221,9 @@ class Doc:
 
     # ---- write ----
     def write(self, scene_layers, nframes):
+        hrefs = [canon(re.search(r'href="([^"]*)"', i).group(1)) for i in self.includes]
+        dup = {h for h in hrefs if hrefs.count(h) > 1}
+        assert not dup, f'duplicate library symbols: {sorted(dup)[:5]}'
         folders = ''.join(f'<DOMFolderItem name="{f}" itemID="{self.iid()}"/>\n' for f in sorted(self.folders))
         doc = (f'<DOMDocument {XMLNS} backgroundColor="#000000" width="1920" height="1080" frameRate="30" currentTimeline="1" xflVersion="22.02" '
                f'creatorInfo="Adobe Animate" platform="Windows" versionInfo="Saved by Animate Windows 22.0 build 191" majorVersion="22" buildNumber="191" '
