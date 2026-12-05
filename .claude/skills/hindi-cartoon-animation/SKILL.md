@@ -135,7 +135,7 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 - **Sweeping** (clip 05, `sweep-loop_clip05.jpg`): long broom held with both hands low; body slightly bent; broom tip sweeps a pendulum arc on the ground, ≈ 0.7–1 s per stroke *(approx)*, ease-in-out at each end; camera slowly pushes in/pans with her.
 - **Raking / field sweeping** (clip 11): same arc, larger body bend, other characters stand idle watching.
 - **Cooking / stirring** (clip 03, 13): seated at floor stove, ladle hand loops a small circle; other hand steadies the pot; flames and steam are looping overlays on the pot.
-- **Holding dishes / serving** (clip 09): the arm is held out with the palm open and up, and the object (dibbi, pot, plate, katori) rests on the palm; the pose stays the same for the whole scene while the character talks or listens. The object sits in the middle of the palm, between the fingertips and the thumb (not on the thumb tip), sunk slightly into it, with the fingers drawn over a small object so the hand grips it. It never floats; anything put down rests on the floor, a chowki, a counter or the chulha.
+- **Holding dishes / serving** (clip 09): the arm is held out with the palm open and up, and the object (dibbi, pot, plate, katori) rests on the palm; the pose stays the same for the whole scene while the character talks or listens. The object is centred over the middle of the palm and drawn above the hand, its bottom on the palm (no fingers drawn over it; fingertips show on one side, the wrist on the other). It never floats; anything put down rests on the floor, a chowki, a counter or the chulha.
 - Loops must cycle seamlessly; hold the loop while dialogue happens over it.
 
 ### 4.8 Eating — see `frame-strips/eating-hand-to-mouth_clip03.jpg`
@@ -218,7 +218,8 @@ Keep the CHARACTER LOCK text **identical** (copy-paste) for every shot of that c
 - [ ] Background is the original painting: no white/colour cast; fog and clouds sit inside the painting.
 - [ ] Every named object/place in the line is on screen when it is said; inserts show the whole object.
 - [ ] Sizes match the set and each other; objects rest on surfaces (pot on the counter, plate on the floor).
-- [ ] Held objects sit on the open palm of the arm-out pose, same pose all scene; outstretched arms don't cross.
+- [ ] Held objects sit on the open palm of the arm-out pose, above the hand, same pose all scene; outstretched arms don't cross.
+- [ ] A talking arm stops short of the next person; whoever answers faces the person they answer.
 - [ ] Every seated character uses a sitting pose from their own rig (floor, mudha or charpai edge); no pasted laps.
 - [ ] Extras are rigged characters with feet on the ground (paths, not crops); nobody sits where it makes no sense.
 - [ ] A new role (doctor) is a character not used elsewhere; coughs sound like coughs and don't shake the camera.
