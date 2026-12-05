@@ -51,6 +51,8 @@ def dat_lossless(im):
 
 
 # ---------------- rigs ----------------
+def canon(raw): return unescape_entities(html.unescape(raw))
+
 class RigLib:
     """one character .fla (unzipped XFL): symbol files, bitmap items, refs, mouth sets and blink symbols"""
     def __init__(self, rig):
@@ -63,6 +65,12 @@ class RigLib:
         for tag in re.findall(r'<DOMBitmapItem [^>]*>', doc):
             self.bitmaps[unescape_entities(re.search(r' name="([^"]*)"', tag).group(1))] = tag
         self.rawname = {}
+        self.names = set(self.R.info) | set(self.bitmaps)
+        for v in self.R.info.values():                     # refs written with escaped entities (&amp;#042) -> library names
+            v['refs'] = {r if r in self.names else canon(r) for r in v['refs']}
+
+    def ref(self, raw):
+        u = unescape_entities(raw); return u if u in self.names else canon(raw)
 
     def xml(self, n):
         x = open(os.path.join(self.dir, 'LIBRARY', self.files[n][1]), encoding='utf-8').read()
@@ -188,10 +196,10 @@ class Doc:
             x = rl.xml(n)
             if drop:
                 def kill(m):
-                    ref = unescape_entities(m.group(1)); return '' if any(ref.startswith(d) for d in drop) else m.group(0)
+                    ref = rl.ref(m.group(1)); return '' if any(ref.startswith(d) for d in drop) else m.group(0)
                 x = re.sub(r'<DOMSymbolInstance\b[^>]*?libraryItemName="([^"]*)"[^>]*?(?:/>|>.*?</DOMSymbolInstance>)', kill, x, flags=re.S)
             def fix(m):
-                t = m.group(0); rawref = re.search(r'libraryItemName="([^"]*)"', t).group(1); ref = unescape_entities(rawref)
+                t = m.group(0); rawref = re.search(r'libraryItemName="([^"]*)"', t).group(1); ref = rl.ref(rawref)
                 new = xa(vname(ref)) if ref in D else pre + rawref
                 t = t.replace(f'libraryItemName="{rawref}"', f'libraryItemName="{new}"', 1)
                 if ref in ov:
