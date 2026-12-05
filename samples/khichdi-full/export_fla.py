@@ -651,7 +651,7 @@ def insert_symbol(doc, A, sh, F0, n, name):
     R.smooth = lambda u: 0.0; R.FADES = []; st.add_steam = lambda c, *a, **kw: c; props.wisps = lambda size, *a, **kw: Image.new('RGBA', size, (0, 0, 0, 0))
     st.black_smoke = lambda c, *a, **kw: c
     try:
-        keys, last, step = [], None, 1 if k in ('dibbi', 'money') else 3
+        keys, last, step = [], None, 3
         for i in range(0, n, step):
             im = st.insert_frame(sh, (F0 + i) / FPS); h = hashlib.md5(im.tobytes()).hexdigest()
             if h != last:
