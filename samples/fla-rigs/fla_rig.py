@@ -84,6 +84,9 @@ def decode_dat(path):
     import struct, zlib
     from PIL import Image
     d = open(path, 'rb').read()
+    if d[:2] == b'\xff\xd8':                              # JPEG bitmap (isJPEG="true"): the .dat is the raw JPEG file
+        import io
+        return Image.open(io.BytesIO(d)).convert('RGBA')
     sig, stride, w, h = struct.unpack('<HHHH', d[:8]); assert sig == 0x0503, f'unsupported bitmap {path}'
     has_alpha = d[24]; i = 26; buf = bytearray()
     while i + 2 <= len(d):
