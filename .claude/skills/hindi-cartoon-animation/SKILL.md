@@ -194,3 +194,22 @@ Keep the CHARACTER LOCK text **identical** (copy-paste) for every shot of that c
 - [ ] Seated: hips/legs locked, only upper body animates.
 - [ ] Props held by hands stay parented (plates, broom, phone, banknote, bag).
 - [ ] Shot length 2–12 s; reaction cuts 0.7–2.5 s; 180° rule respected.
+
+---
+
+## 8. Reference 2: "Thand mein 5 jugadu bahuein" (30:20, 854×480, 30 fps) — measured
+
+Frame-difference pass over all 54,596 frames, plus contact sheets every 5 s and frame strips of close-ups.
+
+| Property | Measured | Rule |
+|---|---|---|
+| Shots | 455 shots, mean 4.0 s, 90 % under 9.9 s | Dialogue singles 2–6 s, group shots up to ~10 s |
+| Animated on | ones: 81.7 % of frames have a new drawing | Something always moves (camera drift, breathing, blink, gaze) |
+| Holds | 37 holds ≥ 1 s in 30 min, longest 4.3 s | Never freeze longer than ~4 s |
+| Blink | ~9 frames: half, closed lid (skin + lash curve) ×4, half | Same as section 4.3, slightly longer closed phase |
+| Eyes | iris darts left/right every ~1–2 s while listening, snaps in 1–2 frames | Listeners must look alive: gaze shifts, not only blinks |
+| Head | small tilt/turn between lines; 3/4 view toward the partner | Face each other in two-shots |
+| Winter cues | white breath puff from the mouth on lines, knit sweaters/cardigans/mufflers | Cold-story scenes get breath puffs |
+| Staging | families lined up in a row facing camera (5–7 people), dining-table rows, bust-shot close-ups | Wide row → singles of the speaker → back to row |
+| Inserts | calendar / clock / sunrise card for time jumps, "End of flashback" title card | Use a 1–2 s insert for time skips |
+| Art style | flat 2D vector, thin even dark outline, flat fills; only cheek blush + nose highlight; adults ~6.5–7 heads tall | Characters must be drawn in this style; automatic vector tracing of painted sheets lowers quality (tested with vtracer) — request sheets drawn in this style instead |
