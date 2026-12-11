@@ -188,7 +188,7 @@ class Story:
 
     @staticmethod
     def _paste(canvas, spr, ox0, oy0):
-        if ox0 >= canvas.width or oy0 >= canvas.height: return
+        if ox0 >= canvas.width or oy0 >= canvas.height or ox0 + spr.width <= 0 or oy0 + spr.height <= 0: return
         canvas.alpha_composite(spr.crop((max(0, -ox0), max(0, -oy0), spr.width, spr.height)), dest=(max(0, ox0), max(0, oy0)))
 
     @functools.lru_cache(maxsize=32)
