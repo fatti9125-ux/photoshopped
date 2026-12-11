@@ -83,7 +83,7 @@ def diffuse_fill(img, hole, iters=250):
     out[y0:y1, x0:x1, :3] = win
     return out
 
-def eye_parts(img, box, px, glasses=False):
+def eye_parts(img, box, px, glasses=False, ref=False):
     """Painted eye -> mask (white + iris + its own outline), per-column top/bottom, lash thickness, and a
     'skin under the lid' image made by biharmonic inpainting of the eye from the surrounding painted skin."""
     from skimage.restoration import inpaint_biharmonic
@@ -120,6 +120,20 @@ def eye_parts(img, box, px, glasses=False):
         yy_, xx_ = np.mgrid[0:E.shape[0], 0:E.shape[1]]
         E = ((xx_ - ecx) / erx) ** 2 + ((yy_ - ecy) / ery) ** 2 <= 1
         lim = ndimage.binary_dilation(E, iterations=int(4 * px))
+    if ref:   # flat reference art: the eye opening is whatever its own black outline encloses
+        from skimage.morphology import convex_hull_image
+        outl = op & (mx < 80)
+        closed_ = ndimage.binary_closing(np.pad(outl, 30), iterations=max(2, int(bh * 0.08)))[30:-30, 30:-30]
+        filled = ndimage.binary_fill_holes(closed_ | (core & lim))
+        lab2, n2 = ndimage.label(filled & lim)
+        best = None
+        for k in range(1, n2 + 1):
+            m = lab2 == k
+            if (m & core).any() and (best is None or m.sum() > best.sum()): best = m
+        E = best if best is not None else core
+        E = ndimage.binary_opening(E, iterations=max(2, int(bh * 0.10))) | (core & lim)      # cut hair-strand protrusions
+        ref_hull = ndimage.binary_erosion(E, iterations=max(2, int(bh * 0.08)))     # inside the outline
+        if ref_hull.sum() < 20: ref_hull = core
     E = ndimage.binary_dilation(E, iterations=max(1, int(0.75 * px)))   # include the anti-aliased outline edge
     cols = np.where(E.any(0))[0]
     if len(cols) < 4: return None
@@ -158,61 +172,80 @@ def eye_parts(img, box, px, glasses=False):
     lash_px = rgb[dark & E]
     lash_col = np.median(lash_px, axis=0) if len(lash_px) else np.array([30, 20, 20.0])
     # gaze: the eye interior (inside the outline) and the sclera colour, for moving the iris
-    interior = ndimage.binary_erosion(E, iterations=max(2, int(lwm * 0.9)))
+    interior = ndimage.binary_erosion(ref_hull, iterations=1) if ref else ndimage.binary_erosion(E, iterations=max(2, int(lwm * 0.9)))
     scl = rgb[white & interior]
     sclera = np.median(scl, axis=0) if len(scl) > 10 else np.array([250, 250, 250.0])
     return dict(cols=cols + x0, upper=upper + y0, lower=lower + y0, lwm=lwm, lash=lash_col, above=above, below=below,
-                interior=interior, off=(x0, y0), sclera=sclera)
+                interior=interior, white=white & interior, off=(x0, y0), sclera=sclera,
+                Emask=E if ref else None, skin=_cheek_skin(rgb, op, E, skin) if ref else skin, ref=ref)
+
+def _cheek_skin(rgb, op, E, fallback):
+    ys, xs = np.where(E)
+    if len(ys) == 0: return fallback
+    h = ys.max() - ys.min() + 1
+    band = np.zeros_like(E); band[min(rgb.shape[0] - 1, ys.max() + int(h * 0.35)):min(rgb.shape[0], ys.max() + int(h * 0.9)), xs.min():xs.max() + 1] = True
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sk = band & op & (mx > 150) & (mx - mn > 35)
+    return np.percentile(rgb[sk], 60, axis=0) if sk.sum() > 30 else fallback
 
 def gaze_shift(img, E, g, px):
-    """move the iris inside its own eye: g in [-1, 1] (screen left .. right); vacated area becomes sclera"""
+    """move the iris (with its highlights) as one solid shape inside its own eye; g in [-1, 1]; no wrap-around"""
     if E is None or abs(g) < 1e-3 or 'interior' not in E: return img
+    from skimage.morphology import convex_hull_image
     x0, y0 = E['off']; inter = E['interior']; h, w = inter.shape
-    reg = img[y0:y0 + h, x0:x0 + w]
-    rgb = reg[..., :3]; mn = rgb.min(-1)
-    iris = inter & (mn < 175)
+    reg = img[y0:y0 + h, x0:x0 + w]; rgb = reg[..., :3]; mn = rgb.min(-1)
+    dark = inter & (mn < 150)
+    lab_, n_ = ndimage.label(dark)
+    if n_ == 0: return img
+    sz = ndimage.sum(np.ones(lab_.shape), lab_, range(1, n_ + 1)); core = lab_ == int(np.argmax(sz)) + 1
+    iris = convex_hull_image(core) & inter                       # includes the white highlight dots
     if iris.sum() < 20: return img
     xs = np.where(iris.any(0))[0]; iw = xs.max() - xs.min() + 1
-    dx = int(round(g * iw * 0.22))
+    hx = np.where(inter.any(0))[0]
+    room = (hx.max() - xs.max()) if g > 0 else (xs.min() - hx.min())
+    dx = int(round(np.sign(g) * min(abs(g) * iw * 0.30, max(0, room - 3))))
     if dx == 0: return img
     out = img.copy(); o = out[y0:y0 + h, x0:x0 + w]
-    o[..., :3] = np.where(iris[..., None], E['sclera'], o[..., :3])            # clear the old iris
-    sh_rgb = np.roll(rgb, dx, axis=1); sh_m = np.roll(iris, dx, axis=1) & inter
+    o[..., :3] = np.where(iris[..., None], E['sclera'], o[..., :3])
+    sh_m = np.zeros_like(iris); sh_rgb = np.zeros_like(rgb)
+    if dx > 0: sh_m[:, dx:] = iris[:, :-dx]; sh_rgb[:, dx:] = rgb[:, :-dx]
+    else: sh_m[:, :dx] = iris[:, -dx:]; sh_rgb[:, :dx] = rgb[:, -dx:]
+    sh_m &= inter
     o[..., :3] = np.where(sh_m[..., None], sh_rgb, o[..., :3])
-    soft = ndimage.gaussian_filter(inter.astype(np.float32), 0.6)[..., None]   # keep the outline crisp
-    o[..., :3] = o[..., :3] * soft + rgb * (1 - soft)
+    ring = inter & ~ndimage.binary_erosion(inter, iterations=max(2, int(iw * 0.08)))   # keep the drawn outline edge
+    o[..., :3] = np.where((ring & (mn < 120))[..., None], rgb, o[..., :3])
     return out
 
-
-def eyelid(img, E, t, px):
-    """Close a painted eye by fraction t (0 open .. 1 closed), cutout-rig style: the eye's original upper outline stays,
-    smooth lid skin (sampled from just above the eye) fills down to the lid edge, and the edge is an anti-aliased lash
-    stroke in the character's own lash colour/thickness following the eye's contour."""
-    if E is None or t <= 0: return img
-    out = img.copy(); H = img.shape[0]
-    lwm = E['lwm']; n = len(E['cols'])
-    for i, x in enumerate(E['cols']):
-        up, lo = E['upper'][i], E['lower'][i]
-        if lo <= up: continue
-        lid = up + t * (lo - up)                                   # centre of the lash stroke
-        # taper the stroke at the eye corners
-        edge = min(i, n - 1 - i) / max(1.0, n * 0.12); w = lwm * (0.55 + 0.45 * min(1.0, edge))
-        y0 = int(np.floor(up - 1)); y1 = int(np.ceil(lid + w)) + 1
-        ys = np.arange(max(0, y0), min(H, y1)); yc = ys + 0.5
-        cover = np.clip(np.minimum(yc - up + 0.5, lid - yc + 0.5), 0, 1)               # lid skin coverage
-        g = np.clip((yc - up) / max(1.0, lid - up), 0, 1)
-        skin = E['above'][i][None, :] * (1 - 0.12 * g[:, None])
-        if t >= 0.999: skin = skin * (1 - g[:, None] * 0.0)
-        stroke = np.clip(w / 2 + 0.5 - np.abs(yc - lid), 0, 1)                          # anti-aliased lash line
-        col = out[ys, x, :3]
-        col = skin * cover[:, None] + col * (1 - cover[:, None])
-        col = E['lash'][None, :] * stroke[:, None] + col * (1 - stroke[:, None])
-        out[ys, x, :3] = col
-        if t >= 0.999:   # below the closed lash line: blend to the lower skin
-            yb = np.arange(int(np.ceil(lid + w / 2)), min(H, int(lo + lwm) + 2))
-            if len(yb):
-                gg = np.clip((yb - lid) / max(1.0, lo + lwm - lid), 0, 1)[:, None]
-                out[yb, x, :3] = E['above'][i] * (1 - gg) * 0.92 + E['below'][i] * gg * 1.0
+def eyelid_ref(img, E, t, px):
+    """flat-style lid: the eye area above the lid line becomes smooth face skin, edged by a crisp dark lash line;
+    fully closed = skin lid with the lash curve along the bottom of the eye (reference blink)"""
+    if E is None or t <= 0 or E.get('Emask') is None: return img
+    x0, y0 = E['off']; M = E['Emask']; h, w = M.shape
+    cols = np.where(M.any(0))[0]
+    if len(cols) < 4: return img
+    top = np.array([np.where(M[:, c])[0].min() for c in cols], float); bot = np.array([np.where(M[:, c])[0].max() for c in cols], float)
+    sg = max(1.5, len(cols) * 0.03)
+    top = ndimage.gaussian_filter1d(top, sg, mode='nearest'); bot = ndimage.gaussian_filter1d(bot, sg, mode='nearest')
+    lid = top + (bot - top) * (0.12 + 0.80 * t)
+    lw = max(2.0, (bot - top).max() * 0.09)
+    out = img.copy(); reg = out[y0:y0 + h, x0:x0 + w]
+    skin = np.asarray(E['skin'], np.float32); lash = np.array([28, 18, 16], np.float32)
+    yy = np.arange(h)[:, None] + 0.5
+    L = np.full(w, -1e9); L[cols] = lid; T = np.full(w, 1e9); T[cols] = top
+    cover = np.clip(np.minimum(yy - T[None] + 1.5, L[None] - yy + 0.5), 0, 1) * ndimage.binary_dilation(M, iterations=1)   # lid skin
+    cover = np.maximum(cover, ndimage.gaussian_filter(cover, 0.8) * (cover > 0))
+    taper = np.zeros(w); n = len(cols); u = (np.arange(n) + 0.5) / n; taper[cols] = np.clip(np.sin(np.pi * u) * 1.4, 0.35, 1)
+    stroke = np.clip(lw * taper[None] / 2 + 0.5 - np.abs(yy - L[None]), 0, 1) * (np.abs(np.arange(w) - (cols.min() + cols.max()) / 2) <= (cols.max() - cols.min()) / 2 + 1)[None]
+    # skin with a soft lid shadow toward the lash line
+    g = np.clip((yy - T[None]) / np.maximum(1, L[None] - T[None]), 0, 1)
+    lidcol = skin[None, None] * (1 - 0.06 * g[..., None])
+    rgb = reg[..., :3]
+    rgb = lidcol * cover[..., None] + rgb * (1 - cover[..., None])
+    rgb = lash[None, None] * stroke[..., None] + rgb * (1 - stroke[..., None])
+    if t >= 0.999:                                             # below the closed lash line: lower lid skin
+        below = (yy > L[None]) & M
+        rgb = np.where(below[..., None], skin[None, None] * 0.97, rgb)
+    reg[..., :3] = rgb
     return out
 
 class Character:
@@ -221,7 +254,9 @@ class Character:
         self.px = float(self.rig.get('scale_from_low', 1.0))   # pixel-size factor vs the 3840-wide tuning
         import os
         self.ovr = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.json'))).get(os.path.basename(d.rstrip('/')), {})
-        eyes = {k: split_pair(load(f'{d}/eyes_{k}.png')) for k in ('open', 'half', 'closed')}
+        try: eyes = {k: split_pair(load(f'{d}/eyes_{k}.png')) for k in ('open', 'half', 'closed')}
+        except Exception: eyes = None
+        if eyes is not None and any(len(v) < 2 for v in eyes.values()): eyes = None   # lids are built from the pose's own eyes
         self.mouth_src = {k: load(f'{d}/mouth_{k}.png') for k in ('REST', 'A', 'E', 'O', 'U', 'MBP')}
         self._fix_mouths()
         self.poses = {}
@@ -274,9 +309,10 @@ class Character:
         # eye sprites, fitted per eye (the far eye in 3/4 view is narrower)
         skin_c = np.array(r.get('skin', [230, 180, 150]), np.float32)
         gl = self.ovr.get('glasses', False)
-        emasks = [eye_parts(img, L, self.px, gl), eye_parts(img, R, self.px, gl)]
+        rf = self.rig.get('style') == 'ref'
+        emasks = [eye_parts(img, L, self.px, gl, rf), eye_parts(img, R, self.px, gl, rf)]
         eye_sp = {}
-        for st in ('half', 'closed'):
+        for st in (('half', 'closed') if eyes is not None else ()):
             lst = []
             for side, box in ((0, L), (1, R)):
                 o = eyes['open'][side]; kx = (box['x1'] - box['x0']) / o.shape[1]; ky = (box['y1'] - box['y0']) / o.shape[0]
@@ -306,12 +342,14 @@ class Character:
         for c0 in centres:   # erase the drawn mouth both where the sprite goes and where the sheet drew it
             # the drawn lips = non-skin region grown from the mouth centre (stops at skin, so the nose stays)
             box = (np.abs(xx - c0[0]) < mw * 1.0) & (yy > c0[1] - mw * 0.42) & (yy < c0[1] + mw * 0.6)
+            if self.rig.get('style') == 'ref':
+                Mb = M; box = (xx > Mb['x0'] - mw * 0.12) & (xx < Mb['x1'] + mw * 0.12) & (yy > Mb['y0'] - mh * 0.15) & (yy < Mb['y1'] + mh * 0.3)
             seed = (((xx - c0[0]) / (mw * 0.12)) ** 2 + ((yy - c0[1]) / (mh * 0.25)) ** 2 < 1) & (lipness > 45) & op
             lips = ndimage.binary_propagation(seed, mask=(lipness > 45) & op & box) if seed.any() else np.zeros((H, W), bool)
             lips = ndimage.binary_closing(lips, iterations=max(1, int(2 * self.px)))
             hole |= ndimage.binary_dilation(lips, iterations=max(2, int(3 * self.px)))
             # where the sprite will sit, also clear a small core (the sprite's own outline covers it)
-            hole |= (((xx - c0[0]) / (mw * 0.55)) ** 2 + ((yy - c0[1]) / (mh * 0.9)) ** 2 < 1)
+            hole |= ((((xx - c0[0]) / (mw * 0.55)) ** 2 + ((yy - c0[1]) / (mh * 0.9)) ** 2 < 1) & (box if self.rig.get('style') == 'ref' else True))
         # moustache overlay: dark hair pixels around/above the mouth, redrawn (soft edge) over the mouth sprite
         mo_reg = (np.abs(xx - mc[0]) < mw * 1.3) & (yy > mc[1] - dist * 0.45) & (yy < mc[1] + mh * 0.9) & (img[..., 3] > 200)
         mx = img[..., :3].max(-1); mn = img[..., :3].min(-1)
@@ -329,7 +367,7 @@ class Character:
     # ---------------- face state ----------------
     def face(self, p, mouth='REST', eye='open', gaze=0.0):
         P = self.poses[p]
-        if mouth == 'REST' and p != 'stand_talk':
+        if mouth == 'REST' and p != 'stand_talk' and not self.rig[p].get('open_mouth_art'):
             out = P['img'].copy()                      # original artwork, untouched
         else:
             out = P['clean'].copy()
@@ -340,7 +378,7 @@ class Character:
             for em in P['emasks']: out = gaze_shift(out, em, gaze, self.px)
         t = LID.get(eye, 0.0) if isinstance(eye, str) else float(eye)
         if t > 0:
-            for em in P['emasks']: out = eyelid(out, em, t, self.px)
+            for em in P['emasks']: out = (eyelid_ref if (em is not None and em.get('ref')) else eyelid)(out, em, t, self.px)
         return out
 
     # ---------------- warp: head sway + breathing ----------------

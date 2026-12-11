@@ -47,7 +47,7 @@ class Story:
         while t <= f:
             hold = int(rng.integers(45, 80)); seq.append((t, float(rng.choice([-1.0, 0.0, 1.0, 0.0])))); t += hold
         g = seq[-1][1]
-        return g * (0.5 if speaking else 1.0)
+        return g * (0.3 if speaking else 0.65)
 
     # ---------------- one frame ----------------
     def frame(self, f):

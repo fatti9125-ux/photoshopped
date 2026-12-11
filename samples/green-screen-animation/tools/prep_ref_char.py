@@ -43,7 +43,7 @@ def find_lips(im_arr, eyes):
     dist = rc[0] - lc[0]; ey = (lc[1] + rc[1]) / 2; cx = (lc[0] + rc[0]) / 2
     x0, x1 = int(cx - dist * 0.75), int(cx + dist * 0.75); y0, y1 = int(ey + dist * 0.55), int(ey + dist * 1.45)
     reg = im_arr[y0:y1, x0:x1]; r, g, b = reg[..., 0], reg[..., 1], reg[..., 2]
-    red = (reg[..., 3] > 200) & (r > 110) & (r - g > 70) & (r - b > 50)
+    red = (reg[..., 3] > 200) & (r > 110) & (r - g > 105) & (g < 95) & (r - b > 80)
     lab, n = ndimage.label(ndimage.binary_closing(red, iterations=2))
     if n:
         sizes = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1)); k = int(np.argmax(sizes)) + 1
@@ -87,6 +87,24 @@ def draw_mouths(lip_w, lip_col, out_dir, female=True):
     for k, im in shapes.items():
         im.filter(ImageFilter.GaussianBlur(S * 0.4)).resize((W, H), Image.LANCZOS).save(f'{out_dir}/mouth_{k}.png')
 
+def rerig(out):
+    """re-detect face boxes + redraw mouths for an already prepared folder (no SR)"""
+    parts = json.load(open(f'{out}/parts.json')); rig = {}
+    for slot in SLOTS:
+        im = Image.open(f'{out}/{slot}.png'); arr = np.array(im).astype(np.float32)
+        eyes, skin = ff.find_eyes(arr, 0.22 if slot.startswith('stand') else 0.25)
+        mouth, lipc = find_lips(arr, eyes)
+        mb = arr[int(mouth['y0']):int(mouth['y1']), int(mouth['x0']):int(mouth['x1'])]
+        inside = (mb[..., :3].max(-1) < 90) | (mb[..., :3].min(-1) > 225)      # dark mouth interior or teeth = drawn open
+        open_art = bool(inside.mean() > 0.06)
+        rig[slot] = dict(eyeL=eyes[0], eyeR=eyes[1], mouth=mouth, skin=[float(v) for v in skin], size=[im.width, im.height], lip=[float(v) for v in lipc], open_mouth_art=open_art)
+        print(slot, 'open-mouth art' if open_art else 'closed lips', 'mouth', mouth.get('how'), int(mouth['x1'] - mouth['x0']), 'x', int(mouth['y1'] - mouth['y0']))
+    lipc = np.median(np.array([r['lip'] for r in rig.values()]), axis=0)
+    mw = np.median([r['mouth']['x1'] - r['mouth']['x0'] for r in rig.values()])
+    draw_mouths(mw, lipc, out, rig['stand_neutral']['mouth'].get('how') == 'lips')
+    rig['lip_colour'] = [float(v) for v in lipc]; rig['scale_from_low'] = OUT_SCALE * 1.0; rig['style'] = 'ref'
+    json.dump(rig, open(f'{out}/rig.json', 'w'), indent=1, default=float)
+
 def main():
     model, out = sys.argv[1], sys.argv[2]
     args = dict(a.split('=', 1) for a in sys.argv[3:])
@@ -104,7 +122,7 @@ def main():
         im = done[src]; im.save(f'{out}/{slot}.png', compress_level=3)
         parts[slot] = {'bbox': [0, 0, im.width, im.height]}
         arr = np.array(im).astype(np.float32)
-        eyes, skin = ff.find_eyes(arr, 0.22 if slot.startswith('stand') else 0.32)
+        eyes, skin = ff.find_eyes(arr, 0.22 if slot.startswith('stand') else 0.25)
         mouth, lipc = find_lips(arr, eyes)
         rig[slot] = dict(eyeL=eyes[0], eyeR=eyes[1], mouth=mouth, skin=[float(v) for v in skin], size=[im.width, im.height], lip=[float(v) for v in lipc])
         print(slot, 'eyes', [(int(e['x0']), int(e['y0'])) for e in eyes], 'mouth', mouth.get('how'))
@@ -113,10 +131,11 @@ def main():
     female = rig['stand_neutral']['mouth'].get('how') == 'lips'
     draw_mouths(mw, lipc, out, female)
     for e in ('open', 'half', 'closed'): Image.new('RGBA', (8, 4), (0, 0, 0, 0)).save(f'{out}/eyes_{e}.png')   # unused: lids come from the pose
-    rig['lip_colour'] = [float(v) for v in lipc]; rig['scale_from_low'] = OUT_SCALE * 1.0
+    rig['lip_colour'] = [float(v) for v in lipc]; rig['scale_from_low'] = OUT_SCALE * 1.0; rig['style'] = 'ref'
     parts['work_size'] = [7680, 4320]
     json.dump(parts, open(f'{out}/parts.json', 'w'), indent=1); json.dump(rig, open(f'{out}/rig.json', 'w'), indent=1, default=float)
     print(os.path.basename(out), 'ready')
 
 if __name__ == '__main__':
-    main()
+    if sys.argv[1] == '--rerig': rerig(sys.argv[2])
+    else: main()
