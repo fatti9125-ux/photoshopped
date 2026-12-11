@@ -261,6 +261,36 @@ def dibbi(w, lid=0.0):
     _ell(d, lx - rx * 0.4, ly - lry * 0.3, rx * 0.22, lry * 0.15, fill=(255, 255, 255, 200))
     return _down(img, w)
 
+# ------------------------------------------------------------------ mudha (woven cane stool, as in the reference)
+@functools.lru_cache(maxsize=16)
+def mudha(w):
+    W = w * SS; H = int(W * 1.05); img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img, 'RGBA')
+    lw = max(3, int(W * 0.012)); cx = W / 2; top, bot = H * 0.10, H * 0.92; rx_t, rx_m, ry = W * 0.46, W * 0.30, W * 0.13
+    body = []
+    for k in range(41):
+        u = k / 40; y = top + (bot - top) * u; rx = rx_m + (rx_t - rx_m) * abs(1 - 2 * u) ** 1.6; body.append((cx - rx, y))
+    body += [(2 * cx - x, y) for x, y in body[::-1]]
+    d.polygon(body, fill=(186, 140, 78, 255))
+    # cane weave: criss-cross strands clipped to the body
+    weave = Image.new('RGBA', (W, H), (0, 0, 0, 0)); wd = ImageDraw.Draw(weave)
+    for i in range(-20, 40):
+        x = i * W * 0.045
+        wd.line([(x, top), (x + W * 0.5, bot)], fill=(140, 98, 48, 255), width=max(2, int(W * 0.012)))
+        wd.line([(x + W * 0.5, top), (x, bot)], fill=(214, 176, 112, 255), width=max(2, int(W * 0.010)))
+    mask = Image.new('L', (W, H), 0); ImageDraw.Draw(mask).polygon(body, fill=255)
+    img.paste(weave, (0, 0), Image.fromarray(np.minimum(np.array(mask), np.array(weave.getchannel('A')))))
+    for yy, col in ((top + (bot - top) * 0.5, (120, 30, 30, 255)), (top + (bot - top) * 0.46, (40, 110, 160, 255)), (top + (bot - top) * 0.54, (40, 110, 160, 255))):
+        rx = rx_m + (rx_t - rx_m) * abs(1 - 2 * ((yy - top) / (bot - top))) ** 1.6
+        d.line([(cx - rx, yy), (cx + rx, yy)], fill=col, width=int(W * 0.022))
+    shade = Image.fromarray((np.clip(_hgrad_mask(W, H, [(0, 0.35), (0.3, 0.0), (0.7, 0.1), (1, 0.45)]), 0, 1) * 160).astype(np.uint8))
+    sh = Image.new('RGBA', (W, H), (60, 30, 10, 255)); sh.putalpha(Image.fromarray(np.minimum(np.array(shade), np.array(mask))))
+    img.alpha_composite(sh)
+    d.line(body + [body[0]], fill=OUT, width=lw)
+    _ell(d, cx, top, rx_t, ry, fill=(206, 162, 98, 255), outline=OUT, width=lw)
+    _ell(d, cx, top + ry * 0.1, rx_t * 0.86, ry * 0.75, fill=(176, 128, 70, 255))
+    d.chord([cx - rx_t, bot - ry, cx + rx_t, bot + ry], 0, 180, fill=(150, 106, 56, 255), outline=OUT, width=lw)
+    return _down(img, w)
+
 # ------------------------------------------------------------------ aroma wisps
 def wisps(size, t, src, n=5, Z=1.0, color=(255, 236, 190)):
     """drifting aroma ribbons from src (x, y) in output px, travelling up-left"""

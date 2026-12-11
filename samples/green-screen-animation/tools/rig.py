@@ -157,7 +157,32 @@ def eye_parts(img, box, px, glasses=False):
     upper = mid + (upper - mid) * wnd; lower = mid + (lower - mid) * wnd
     lash_px = rgb[dark & E]
     lash_col = np.median(lash_px, axis=0) if len(lash_px) else np.array([30, 20, 20.0])
-    return dict(cols=cols + x0, upper=upper + y0, lower=lower + y0, lwm=lwm, lash=lash_col, above=above, below=below)
+    # gaze: the eye interior (inside the outline) and the sclera colour, for moving the iris
+    interior = ndimage.binary_erosion(E, iterations=max(2, int(lwm * 0.9)))
+    scl = rgb[white & interior]
+    sclera = np.median(scl, axis=0) if len(scl) > 10 else np.array([250, 250, 250.0])
+    return dict(cols=cols + x0, upper=upper + y0, lower=lower + y0, lwm=lwm, lash=lash_col, above=above, below=below,
+                interior=interior, off=(x0, y0), sclera=sclera)
+
+def gaze_shift(img, E, g, px):
+    """move the iris inside its own eye: g in [-1, 1] (screen left .. right); vacated area becomes sclera"""
+    if E is None or abs(g) < 1e-3 or 'interior' not in E: return img
+    x0, y0 = E['off']; inter = E['interior']; h, w = inter.shape
+    reg = img[y0:y0 + h, x0:x0 + w]
+    rgb = reg[..., :3]; mn = rgb.min(-1)
+    iris = inter & (mn < 175)
+    if iris.sum() < 20: return img
+    xs = np.where(iris.any(0))[0]; iw = xs.max() - xs.min() + 1
+    dx = int(round(g * iw * 0.22))
+    if dx == 0: return img
+    out = img.copy(); o = out[y0:y0 + h, x0:x0 + w]
+    o[..., :3] = np.where(iris[..., None], E['sclera'], o[..., :3])            # clear the old iris
+    sh_rgb = np.roll(rgb, dx, axis=1); sh_m = np.roll(iris, dx, axis=1) & inter
+    o[..., :3] = np.where(sh_m[..., None], sh_rgb, o[..., :3])
+    soft = ndimage.gaussian_filter(inter.astype(np.float32), 0.6)[..., None]   # keep the outline crisp
+    o[..., :3] = o[..., :3] * soft + rgb * (1 - soft)
+    return out
+
 
 def eyelid(img, E, t, px):
     """Close a painted eye by fraction t (0 open .. 1 closed), cutout-rig style: the eye's original upper outline stays,
@@ -302,7 +327,7 @@ class Character:
                     face=((lc[0] + rc[0]) / 2, (lc[1] + rc[1]) / 2), dist=dist, chin=chin, neck=neck, H=H, W=W)
 
     # ---------------- face state ----------------
-    def face(self, p, mouth='REST', eye='open'):
+    def face(self, p, mouth='REST', eye='open', gaze=0.0):
         P = self.poses[p]
         if mouth == 'REST' and p != 'stand_talk':
             out = P['img'].copy()                      # original artwork, untouched
@@ -311,6 +336,8 @@ class Character:
             paste(out, P['mouths'][mouth], *P['mc'])
             if P['must'] is not None:
                 a = P['must'][..., 3:4] / 255; out[..., :3] = P['must'][..., :3] * a + out[..., :3] * (1 - a)
+        if gaze:
+            for em in P['emasks']: out = gaze_shift(out, em, gaze, self.px)
         t = LID.get(eye, 0.0) if isinstance(eye, str) else float(eye)
         if t > 0:
             for em in P['emasks']: out = eyelid(out, em, t, self.px)

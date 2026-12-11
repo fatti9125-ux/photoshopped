@@ -37,8 +37,17 @@ class Story:
         return self.bgs[name]
 
     @functools.lru_cache(maxsize=48)
-    def face(self, cid, pose, mouth, eye):
-        return self.char(cid).face(pose, mouth, eye).clip(0, 255).astype(np.uint8)
+    def face(self, cid, pose, mouth, eye, gaze=0.0):
+        return self.char(cid).face(pose, mouth, eye, gaze).clip(0, 255).astype(np.uint8)
+
+    def gaze_at(self, who, f, speaking):
+        """listeners' eyes dart every ~1.5-2.5 s (reference), snapping in one frame; speakers mostly look ahead"""
+        rng = np.random.default_rng(zlib.crc32(who.encode()))
+        t = 0; g = 0.0; seq = []
+        while t <= f:
+            hold = int(rng.integers(45, 80)); seq.append((t, float(rng.choice([-1.0, 0.0, 1.0, 0.0])))); t += hold
+        g = seq[-1][1]
+        return g * (0.5 if speaking else 1.0)
 
     # ---------------- one frame ----------------
     def frame(self, f):
@@ -78,10 +87,11 @@ class Story:
               self._paste(canvas, pim, int(round(L)), int(round(T)))
               if pr.get('steam'): canvas = self.add_steam(canvas, t, [(pr['x'], pr['y'] - pr['w'] * 0.45, pr['w'] * 0.25)], x0, y0, Z)
         draw_props(False)
-        self.emitters = []
+        self.emitters = []; self.puffs = []
         for a in sorted(shot.get('actors', []), key=lambda a: a.get('z', a['floor'])):
             self.draw_actor(canvas, a, f, t, x0, y0, Z)
         draw_props(True)
+        if getattr(self, 'puffs', None): canvas = self.add_breath(canvas, f, x0, y0, Z)
         if self.emitters and shot.get('held_steam', True):
             canvas = self.add_steam(canvas, t, [(ex, ey - 20 * es, 180 * es) for ex, ey, es in self.emitters], x0, y0, Z)
         if 'insert' in shot:
@@ -111,7 +121,9 @@ class Story:
                 elif t >= gl: arm_t = min(1.0, ((t - gl) * FPS / 6) ** 2)
         if pose == 'stand_talk' and mouth == 'REST': mouth = 'REST'
         P = C.poses[pose]
-        img = self.face(a['id'], pose, mouth, eye).astype(np.float32)
+        speaking = any(t0 <= t < t1 for t0, t1 in self.turns.get(who, []))
+        gz = self.gaze_at(who, f, speaking) if a.get('gaze', True) else 0.0
+        img = self.face(a['id'], pose, mouth, eye, gz).astype(np.float32)
         if pose == 'stand_talk' and arm_t > 0: img = C.gesture_arm(img, arm_t)
         plan = self.hold_plan(a['id'], pose, a['hold']) if a.get('hold') else None
         head = 1.5 * math.sin(2 * math.pi * (f + seed * 7) / 180)
@@ -142,7 +154,20 @@ class Story:
             sx, sy = (X - x0) * Z, (Yf - y0) * Z; rx = a.get('shadow_w', 260) * s * Z
             d.ellipse([sx - rx, sy - rx * 0.16, sx + rx, sy + rx * 0.16], fill=80)
             canvas.paste((40, 25, 12), (0, 0), sh.filter(ImageFilter.GaussianBlur(max(2, 10 * s * Z))))
+        if a.get('stool'):                                              # woven cane mudha under a seated pose
+            sx_, sy_, sw_ = a['stool']                                  # in pose-fraction coords: x, seat y, width
+            W0, H0 = im.width - 2 * pad, im.height - 2 * pad
+            px_ = (1 - sx_) * W0 if mirror else sx_ * W0
+            wpx = sw_ * W0 * s * Z
+            mud = props.mudha(max(16, int(round(wpx / 4)) * 4))
+            ML = (X + (px_ + pad - ax) * s - x0) * Z - mud.width / 2; MT = (Yf + (sy_ * H0 + pad - ay) * s - y0) * Z
+            self._paste(canvas, mud, int(round(ML)), int(round(MT)))
         self._paste(canvas, spr, ox0, oy0)
+        if mouth != 'REST' and a.get('breath', True) and self.cfg.__dict__.get('BREATH_PUFFS', False):
+            P_ = C.poses[pose]; mcx, mcy = P_['mc']; W0 = P_['W']
+            mcx = (W0 - mcx) if mirror else mcx
+            wx = X + (mcx + pad - ax) * s; wy = Yf + (mcy + pad - ay) * s
+            self.puffs.append((wx, wy, s, -1 if a.get('face') == 'left' else 1, who))
         if plan is not None:
             # prop at OUTPUT resolution (stays sharp in close-ups), then the hands again on top of its handles
             kind, (px, py, pw), hmask, rim = plan
@@ -255,6 +280,25 @@ class Story:
         yy = np.linspace(0.6, 1.0, OH)[:, None]; a = a * yy
         lay = np.dstack([np.full((OH, OW, 3), 240, np.uint8), (a * 255).astype(np.uint8)])
         canvas.alpha_composite(Image.fromarray(lay, 'RGBA')); return canvas
+
+    def add_breath(self, canvas, f, x0, y0, Z):
+        """winter breath: a soft white puff at the start of each spoken phrase, drifting forward and fading (reference)"""
+        lay = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        for wx, wy, s, dirn, who in self.puffs:
+            m = self.mouths.get(who, [])
+            k = f; start = None
+            while k > 0 and f - k < 30 and m[k] != 'REST': k -= 1
+            if f - k >= 30: continue
+            start = k + 1; age = f - start
+            if age > 26: continue
+            u = age / 26
+            for j in range(3):
+                r = (18 + 55 * u + j * 9) * s * Z * 1.6
+                cx = (wx - x0) * Z + dirn * (25 + 120 * u + j * 18) * s * Z * 1.6
+                cy = (wy - y0) * Z - (10 + 40 * u + j * 6) * s * Z * 1.6
+                al = int(130 * (1 - u) * (1 - j * 0.25))
+                d.ellipse([cx - r, cy - r * 0.7, cx + r, cy + r * 0.7], fill=(250, 252, 255, al))
+        canvas.alpha_composite(lay.filter(ImageFilter.GaussianBlur(max(3, 10 * Z)))); return canvas
 
     def add_steam(self, canvas, t, srcs, x0, y0, Z):
         lay = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
