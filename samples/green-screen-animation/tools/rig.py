@@ -2,7 +2,7 @@
 
 Follows .claude/skills/hindi-cartoon-animation/SKILL.md:
   * mouths = sprite swaps held 4-6 frames, REST at phrase breaks
-  * blink  = 7 frames (half, half, closed x3, half, half) on a ~57-60 frame timer
+  * blink  = 10 frames, lid slides down in steps (30/60/85 %), closed x3, opens over 4 frames; ~60 frame timer
   * talking head sway 2-3 deg, idle drift, breathing lift ~0.6 % of height
   * walk   = 15 frames per step / 30-frame cycle, body rises at the passing position
 """
@@ -12,7 +12,7 @@ from PIL import Image
 from scipy import ndimage
 
 POSES = ['stand_neutral', 'stand_talk', 'sit_floor', 'sit_sofa']
-BLINK = ['lid45', 'lid80', 'closed', 'closed', 'closed', 'lid80', 'lid45']
+BLINK = [0.3, 0.6, 0.85, 1.0, 1.0, 1.0, 0.85, 0.62, 0.38, 0.15]   # 10-frame eased blink, measured on the reference
 LID = {'open': 0.0, 'half': 0.5, 'lid45': 0.45, 'lid80': 0.8, 'closed': 1.0}
 ANCHOR = {'stand_neutral': 0.56, 'stand_talk': 0.56, 'sit_floor': 0.80, 'sit_sofa': 0.56}   # breathing pivot (fraction of height)
 
@@ -134,6 +134,35 @@ def eye_parts(img, box, px, glasses=False, ref=False):
         E = ndimage.binary_opening(E, iterations=max(2, int(bh * 0.10))) | (core & lim)      # cut hair-strand protrusions
         ref_hull = ndimage.binary_erosion(E, iterations=max(2, int(bh * 0.08)))     # inside the outline
         if ref_hull.sum() < 20: ref_hull = core
+    # the eye OPENING = what the black outline encloses, minus the outline itself (measured where white meets it)
+    from skimage.morphology import convex_hull_image as _hull
+    labw, nw = ndimage.label(white & lim); O = None
+    if nw:
+        szw = ndimage.sum(np.ones(labw.shape), labw, range(1, nw + 1)); seedw = labw == int(np.argmax(szw)) + 1
+        cyw = np.where(seedw.any(1))[0].mean()
+        D = op & (mx < np.where(np.arange(mx.shape[0])[:, None] < cyw, 72, 125))   # brown lower outline counts
+        near = ndimage.binary_dilation(_hull(seedw), iterations=max(3, int(bh * 1.0))) & lim
+        F = ndimage.binary_fill_holes(ndimage.binary_closing(np.pad((D | white | seedw) & near, 4), iterations=1)[4:-4, 4:-4])
+        cyw = np.where(seedw.any(1))[0].mean()
+        tr, br = [], []
+        for c in np.where(seedw.any(0))[0]:
+            fy = np.where(F[:, c])[0]; wy = np.where(seedw[:, c])[0]
+            if len(fy) == 0: continue
+            if D[fy.min():wy.min(), c].all() and wy.min() > fy.min(): tr.append(wy.min() - fy.min())
+            if D[wy.max() + 1:fy.max() + 1, c].all() and fy.max() > wy.max(): br.append(fy.max() - wy.max())
+        lt = float(np.median(tr)) if tr else 3.0 * px; bt = float(np.median(br)) if br else 2.0 * px
+        dist = ndimage.distance_transform_edt(np.pad(F, 1))[1:-1, 1:-1]
+        thick = np.where(np.arange(F.shape[0])[:, None] < cyw, lt, bt) * 0.8
+        I = F & (dist > thick)
+        labi, ni = ndimage.label(I)
+        if ni:
+            ov = ndimage.sum(seedw, labi, range(1, ni + 1)); I = labi == int(np.argmax(ov)) + 1
+            I = ndimage.binary_opening(I, iterations=1) | (seedw & I)
+            I = _hull(I) & ndimage.binary_dilation(I, iterations=2)
+            I = ndimage.binary_fill_holes(I)
+            I |= ndimage.binary_dilation(seedw, iterations=1) & ~D
+            I = ndimage.binary_fill_holes(I)
+            O = I if I.sum() > 20 else None
     E = ndimage.binary_dilation(E, iterations=max(1, int(0.75 * px)))   # include the anti-aliased outline edge
     cols = np.where(E.any(0))[0]
     if len(cols) < 4: return None
@@ -177,7 +206,7 @@ def eye_parts(img, box, px, glasses=False, ref=False):
     sclera = np.median(scl, axis=0) if len(scl) > 10 else np.array([250, 250, 250.0])
     return dict(cols=cols + x0, upper=upper + y0, lower=lower + y0, lwm=lwm, lash=lash_col, above=above, below=below,
                 interior=interior, white=white & interior, off=(x0, y0), sclera=sclera,
-                Emask=E if ref else None, skin=_cheek_skin(rgb, op, E, skin) if ref else skin, ref=ref)
+                Emask=E, Omask=O, skin=_cheek_skin(rgb, op, E, skin), ref=ref)
 
 def _cheek_skin(rgb, op, E, fallback):
     ys, xs = np.where(E)
@@ -217,36 +246,32 @@ def gaze_shift(img, E, g, px):
     return out
 
 def eyelid_ref(img, E, t, px):
-    """flat-style lid: the eye area above the lid line becomes smooth face skin, edged by a crisp dark lash line;
-    fully closed = skin lid with the lash curve along the bottom of the eye (reference blink)"""
-    if E is None or t <= 0 or E.get('Emask') is None: return img
-    x0, y0 = E['off']; M = E['Emask']; h, w = M.shape
-    cols = np.where(M.any(0))[0]
+    """Reference blink (frame-by-frame study of the 5-bahu video): a flat lid in the face's own skin tone (a touch
+    rosier) slides down INSIDE the eye opening. The drawn lash line and outline are never painted over, and no
+    extra dark stroke is drawn. t in [0, 1] = fraction of the opening covered."""
+    if E is None or t <= 0 or E.get('Omask') is None: return img
+    x0, y0 = E['off']; O = E['Omask']; h, w = O.shape
+    cols = np.where(O.any(0))[0]
     if len(cols) < 4: return img
-    top = np.array([np.where(M[:, c])[0].min() for c in cols], float); bot = np.array([np.where(M[:, c])[0].max() for c in cols], float)
-    sg = max(1.5, len(cols) * 0.03)
-    top = ndimage.gaussian_filter1d(top, sg, mode='nearest'); bot = ndimage.gaussian_filter1d(bot, sg, mode='nearest')
-    lid = top + (bot - top) * (0.12 + 0.80 * t)
-    lw = max(2.0, (bot - top).max() * 0.09)
-    out = img.copy(); reg = out[y0:y0 + h, x0:x0 + w]
-    skin = np.asarray(E['skin'], np.float32); lash = np.array([28, 18, 16], np.float32)
+    top = np.array([np.where(O[:, c])[0].min() for c in cols], float); bot = np.array([np.where(O[:, c])[0].max() for c in cols], float)
+    sg = max(0.8, len(cols) * 0.02)
+    top = ndimage.gaussian_filter1d(top, sg, mode='nearest') - 0.8; bot = ndimage.gaussian_filter1d(bot, sg, mode='nearest') + 1.3
+    L = top + (bot - top) * float(np.clip(t, 0, 1))
+    T = np.full(w, 1e9); T[cols] = top; LL = np.full(w, -1e9); LL[cols] = L
     yy = np.arange(h)[:, None] + 0.5
-    L = np.full(w, -1e9); L[cols] = lid; T = np.full(w, 1e9); T[cols] = top
-    cover = np.clip(np.minimum(yy - T[None] + 1.5, L[None] - yy + 0.5), 0, 1) * ndimage.binary_dilation(M, iterations=1)   # lid skin
-    cover = np.maximum(cover, ndimage.gaussian_filter(cover, 0.8) * (cover > 0))
-    taper = np.zeros(w); n = len(cols); u = (np.arange(n) + 0.5) / n; taper[cols] = np.clip(np.sin(np.pi * u) * 1.4, 0.35, 1)
-    stroke = np.clip(lw * taper[None] / 2 + 0.5 - np.abs(yy - L[None]), 0, 1) * (np.abs(np.arange(w) - (cols.min() + cols.max()) / 2) <= (cols.max() - cols.min()) / 2 + 1)[None]
-    # skin with a soft lid shadow toward the lash line
-    g = np.clip((yy - T[None]) / np.maximum(1, L[None] - T[None]), 0, 1)
-    lidcol = skin[None, None] * (1 - 0.06 * g[..., None])
-    rgb = reg[..., :3]
-    rgb = lidcol * cover[..., None] + rgb * (1 - cover[..., None])
-    rgb = lash[None, None] * stroke[..., None] + rgb * (1 - stroke[..., None])
-    if t >= 0.999:                                             # below the closed lash line: lower lid skin
-        below = (yy > L[None]) & M
-        rgb = np.where(below[..., None], skin[None, None] * 0.97, rgb)
-    reg[..., :3] = rgb
+    Od = ndimage.binary_dilation(O, iterations=max(1, int(round(0.8 * px))))
+    soft = ndimage.gaussian_filter(Od.astype(np.float32), 0.7)
+    cover = np.clip(np.minimum(yy - T[None] + 0.5, LL[None] - yy + 0.5), 0, 1) * np.clip(soft * 1.6, 0, 1)
+    out = img.copy(); reg = out[y0:y0 + h, x0:x0 + w]; rgb = reg[..., :3]
+    skin = np.asarray(E['skin'], np.float32)
+    lidc = np.clip(skin * np.array([0.985, 0.925, 0.935], np.float32), 0, 255)
+    g = np.clip((yy - T[None]) / max(2.0, (bot - top).max()), 0, 1)
+    shade = 1 - 0.07 * (1 - g) - 0.05 * np.clip(1 - (LL[None] - yy) / max(1.5, 1.6 * px), 0, 1) * (t < 0.999)
+    col = lidc[None, None] * shade[..., None]
+    reg[..., :3] = col * cover[..., None] + rgb * (1 - cover[..., None])
     return out
+
+eyelid = eyelid_ref
 
 class Character:
     def __init__(self, d):
@@ -264,6 +289,7 @@ class Character:
             self.poses[p] = self._prep_pose(p, eyes)
         self.walk = self._prep_walk()
         self.gesture = self._prep_gesture()
+        self.arms = {p: self._prep_arm(p) for p in POSES}
 
     def _fix_mouths(self):
         """Mouth position must agree across poses (measured relative to the eyes, in eye-distance units).
@@ -459,6 +485,59 @@ class Character:
         a = arm[..., 3:4] / 255
         body[..., :3] = arm[..., :3] * a + body[..., :3] * (1 - a); body[..., 3:4] = np.maximum(body[..., 3:4], arm[..., 3:4])
         return body
+
+    # ---------------- elbow joint rig for an arm drawn raised (palm-up talking pose) ----------------
+    def _prep_arm(self, p):
+        """Find the forearm+hand that sticks out of the body silhouette (morphological opening at forearm width
+        removes it), its elbow joint (where it meets the body) and the angle that lowers it to rest.
+        Returns None when the pose has no raised arm."""
+        img = self.poses[p]['img']; H, W = img.shape[:2]; a = img[..., 3] > 128
+        r = max(6, int(W * 0.09)); k = 2
+        sm = a[::k, ::k]; rr = r // k
+        yy_, xx_ = np.mgrid[-rr:rr + 1, -rr:rr + 1]; st = (xx_ ** 2 + yy_ ** 2) <= rr * rr
+        body = ndimage.binary_opening(np.pad(sm, rr), structure=st)[rr:-rr, rr:-rr]
+        body = np.kron(body, np.ones((k, k), bool))[:H, :W]
+        prot = a & ~ndimage.binary_dilation(body, iterations=max(3, int(W * 0.006)))
+        lab, n = ndimage.label(prot)
+        if n == 0: return None
+        sz = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1)); kk = int(np.argmax(sz)) + 1
+        comp = lab == kk; cy, cx = ndimage.center_of_mass(comp)
+        if sz[kk - 1] < a.sum() * 0.008 or not (H * 0.15 < cy < H * 0.65): return None
+        # elbow: middle of the cut where the forearm leaves the body
+        join = comp & ndimage.binary_dilation(body, iterations=max(6, int(W * 0.012)))
+        if join.sum() < 5: return None
+        jy, jx = np.where(join); piv = (float(jx.mean()), float(jy.mean()))
+        jr = 0.5 * max(np.ptp(jx), np.ptp(jy)) + 2
+        Y, X = np.mgrid[0:H, 0:W]
+        disc = ((X - piv[0]) ** 2 + (Y - piv[1]) ** 2 <= jr * jr) & a
+        piece = (ndimage.binary_dilation(comp, iterations=2) & (img[..., 3] > 0)) | disc
+        side = 1.0 if piv[0] > np.where(a.any(0))[0].mean() else -1.0
+        a0 = math.degrees(math.atan2(cy - piv[1], cx - piv[0]))
+        seated = p.startswith('sit')
+        target = (90 - 38 * side) if seated else (90 + 6 * side)       # seated: onto the knee; standing: hang at the side
+        delta = ((target - a0 + 180) % 360) - 180
+        reach = float(np.sqrt(((X[piece] - piv[0]) ** 2 + (Y[piece] - piv[1]) ** 2).max())) + 4
+        # body without the forearm (outside the silhouette there is nothing behind it)
+        cutm = ndimage.binary_dilation(comp, iterations=2) & ~disc
+        bodyimg_a = (~cutm).astype(np.float32)
+        return dict(piece=piece, cut=bodyimg_a, pivot=piv, delta=delta, reach=reach, side=side)
+
+    def arm_pose(self, p, img, deg):
+        """rotate the forearm+hand about the elbow by deg (0 = as drawn). Positive delta direction lowers it."""
+        A = self.arms.get(p)
+        if A is None or abs(deg) < 0.05: return img
+        H, W = img.shape[:2]; px_, py_ = A['pivot']; R = A['reach']
+        x0, x1 = int(max(0, px_ - R)), int(min(W, px_ + R + 1)); y0, y1 = int(max(0, py_ - R)), int(min(H, py_ + R + 1))
+        out = img.copy(); out[..., 3] *= A['cut']
+        piece = img * A['piece'][..., None]
+        th = math.radians(deg)
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        sx = px_ + (xx - px_) * math.cos(th) + (yy - py_) * math.sin(th)
+        sy = py_ - (xx - px_) * math.sin(th) + (yy - py_) * math.cos(th)
+        rot = hq_remap(piece, sy, sx)
+        o = out[y0:y1, x0:x1]; al = rot[..., 3:4] / 255
+        o[..., :3] = rot[..., :3] * al + o[..., :3] * (1 - al); o[..., 3:4] = np.maximum(o[..., 3:4], rot[..., 3:4])
+        return out
 
     # ---------------- walking rig from stand_neutral ----------------
     def _prep_walk(self):

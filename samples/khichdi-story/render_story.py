@@ -106,6 +106,34 @@ class Story:
                 img = Image.blend(Image.new('RGB', img.size), img, max(0.0, min(1.0, k)))
         return img
 
+    @functools.lru_cache(maxsize=16)
+    def arm_spans(self, who):
+        """talking spans with short pauses bridged (the arm does not flap down between sentences)"""
+        sp = sorted(self.turns.get(who, []))
+        out = []
+        for t0, t1 in sp:
+            if out and t0 - out[-1][1] < 0.8: out[-1][1] = max(out[-1][1], t1)
+            else: out.append([t0, t1])
+        return tuple((a - 0.12, b + 0.35) for a, b in out)
+
+    def arm_deg(self, who, t, A, pose, seed):
+        """reference timing: the gesture arm rises in ~0.3 s when a line starts, sways a few degrees while talking,
+        and lowers to rest in ~0.3 s once the speaker goes quiet. 0 = as drawn (raised)."""
+        rest = A['delta'] * (0.55 if pose.startswith('sit') else 1.0)
+        D = 0.3; up = 0.0
+        for a, b in self.arm_spans(who):
+            if a <= t < b + D:
+                u = min(1.0, (t - a) / D) if t < b else 1.0 - min(1.0, (t - b) / D)
+                v = u * u * (3 - 2 * u)
+                if b - a > 6.0:                                      # long speech: brief dip-and-rise beats every ~7 s
+                    for k in range(int((b - a - 3) // 7)):
+                        c = a + 5.0 + 7.0 * k + (seed % 5) * 0.3
+                        d = abs(t - c)
+                        if d < 0.75: v *= 1 - 0.55 * (0.5 + 0.5 * math.cos(math.pi * d / 0.75))
+                up = max(up, v)
+        sway = 5.0 * math.sin(2 * math.pi * 0.55 * t + seed) + 2.0 * math.sin(2 * math.pi * 1.35 * t + seed * 0.7)
+        return rest * (1 - up) + sway * math.copysign(1.0, A['delta']) * up * -1
+
     def draw_actor(self, canvas, a, f, t, x0, y0, Z):
         C = self.char(a['id']); who = a['role']
         mouth = self.mouths.get(who, ['REST'] * self.n)[f]
@@ -125,6 +153,8 @@ class Story:
         gz = self.gaze_at(who, f, speaking) if a.get('gaze', True) else 0.0
         img = self.face(a['id'], pose, mouth, eye, gz).astype(np.float32)
         if pose == 'stand_talk' and arm_t > 0: img = C.gesture_arm(img, arm_t)
+        if 'gesture' not in a and C.arms.get(pose) is not None and a.get('arm', True):
+            img = C.arm_pose(pose, img, self.arm_deg(who, t, C.arms[pose], pose, seed))
         plan = self.hold_plan(a['id'], pose, a['hold']) if a.get('hold') else None
         head = 1.5 * math.sin(2 * math.pi * (f + seed * 7) / 180)
         breath = P['H'] * 0.006 * (0.5 - 0.5 * math.cos(2 * math.pi * (f + seed * 5) / 90))

@@ -213,3 +213,16 @@ Frame-difference pass over all 54,596 frames, plus contact sheets every 5 s and 
 | Staging | families lined up in a row facing camera (5–7 people), dining-table rows, bust-shot close-ups | Wide row → singles of the speaker → back to row |
 | Inserts | calendar / clock / sunrise card for time jumps, "End of flashback" title card | Use a 1–2 s insert for time skips |
 | Art style | flat 2D vector, thin even dark outline, flat fills; only cheek blush + nose highlight; adults ~6.5–7 heads tall | Characters must be drawn in this style; automatic vector tracing of painted sheets lowers quality (tested with vtracer) — request sheets drawn in this style instead |
+
+### 8.x Blink and talking-arm detail (frame-by-frame, 22:24 close-up, 30 fps)
+- **Blink = 10 frames, lid slides, no lash stroke.** Lid coverage per frame ≈ 30 %, 60 %, 85 %, 100 %, 100 %, 100 %, 85 %, 62 %, 38 %, 15 %.
+  The lid is one flat skin tone, a touch rosier than the cheek, and fills only the eye OPENING (inside the black outline).
+  The drawn outline and upper lashes stay exactly as painted the whole time. There is NO dark line across the closed eye.
+  Rig: `rig.eyelid_ref` + `eye_parts(...)['Omask']` (the opening is found as the region the outline encloses, minus the outline
+  band measured where the white meets the line; works for iris-touching-lash eyes and eyes next to hair).
+- **Talking arm.** A listener's arms hang at the side. When a line starts, the gesture arm comes up from the elbow in ~0.3 s
+  (≈9 frames, eased), stays up with a small 2–5° sway while talking, dips briefly on long speeches (every ~7 s), and goes back
+  down in ~0.3 s once the line ends. Short pauses (< 0.8 s) keep the arm up.
+  Rig for art drawn with a raised palm-up arm: `Character._prep_arm` cuts the forearm+hand that sticks out of the body (a
+  morphological opening at forearm width removes it), the elbow is the middle of that cut, a round joint disc hides the seam;
+  `Character.arm_pose(p, img, deg)` rotates it (standing: lowers to hang at the side; seated: ~55 % so the hand rests on the knee).
