@@ -7,6 +7,7 @@ Follows .claude/skills/hindi-cartoon-animation/SKILL.md:
   * walk   = 15 frames per step / 30-frame cycle, body rises at the passing position
 """
 import json, math
+import os
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -290,6 +291,19 @@ class Character:
         self.walk = self._prep_walk()
         self.gesture = self._prep_gesture()
         self.arms = {p: self._prep_arm(p) for p in POSES}
+        # puppet arm kits (prep_kit_char.py): body + forearm pieces cut from the character's own drawings
+        self.kits = {}
+        for p in POSES:
+            kp = f'{d}/kit_{p}.json'
+            if os.path.exists(kp):
+                K = json.load(open(kp)); K['down'] = load(f'{d}/kit_{p}_down.png')
+                K['up'] = K['down'] if K.get('up_is_down') else load(f'{d}/kit_{p}_up.png')
+                K['cap'] = load(f'{d}/kit_{p}_cap.png')
+                for k in ('down', 'up'):                                  # crop box of each piece (+ swing room)
+                    a = K[k][..., 3] > 2; ys, xs = np.where(a)
+                    ex, ey = K['elbow']; R = float(np.sqrt((xs - ex) ** 2 + (ys - ey) ** 2).max()) + 6 if len(xs) else 0
+                    K[k + '_R'] = R
+                self.kits[p] = K; self.arms[p] = None
 
     def _fix_mouths(self):
         """Mouth position must agree across poses (measured relative to the eyes, in eye-distance units).
@@ -537,6 +551,36 @@ class Character:
         rot = hq_remap(piece, sy, sx)
         o = out[y0:y1, x0:x1]; al = rot[..., 3:4] / 255
         o[..., :3] = rot[..., :3] * al + o[..., :3] * (1 - al); o[..., 3:4] = np.maximum(o[..., 3:4], rot[..., 3:4])
+        return out
+
+    # ---------------- arm kit: forearm pieces pinned at the elbow ----------------
+    def kit_pose(self, p, img, t, extra_deg=0.0):
+        """t: 0 = arm at rest as drawn on the body pose, 1 = gesture. Swap kits (down/up pieces) rotate the lowered
+        piece half way, hand over to the raised piece and rotate that home; lift kits rotate one piece by `lift` deg.
+        extra_deg adds a small sway about the elbow. The cap layer (shoulder / cuff) is drawn over the piece."""
+        K = self.kits.get(p)
+        if K is None: return img
+        t = min(1.0, max(0.0, float(t)))
+        if 'lift' in K:
+            piece, ang = K['down'], K['lift'] * t + extra_deg; R = K['down_R']
+        elif t < 0.5:
+            piece, ang = K['down'], -K['down_swing'] * (t / 0.5) + extra_deg * t; R = K['down_R']
+        else:
+            piece, ang = K['up'], -K['up_swing'] * ((1 - t) / 0.5) + extra_deg * t; R = K['up_R']
+        out = img.copy(); H, W = img.shape[:2]; ex, ey = K['elbow']
+        x0, x1 = int(max(0, ex - R)), int(min(W, ex + R + 1)); y0, y1 = int(max(0, ey - R)), int(min(H, ey + R + 1))
+        sub = piece[y0:y1, x0:x1]
+        if abs(ang) > 0.01:
+            import cv2
+            pm = sub.copy(); pm[..., :3] *= pm[..., 3:4] / 255
+            M = cv2.getRotationMatrix2D((ex - x0, ey - y0), ang, 1.0)
+            w = cv2.warpAffine(pm, M, (x1 - x0, y1 - y0), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+            w[..., 3] = w[..., 3].clip(0, 255); a = w[..., 3:4] / 255
+            w[..., :3] = np.where(a > 1e-4, w[..., :3] / np.maximum(a, 1e-4), 0); sub = w.clip(0, 255)
+        o = out[y0:y1, x0:x1]
+        for lay in (sub, K['cap'][y0:y1, x0:x1]):
+            al = lay[..., 3:4] / 255
+            o[..., :3] = lay[..., :3] * al + o[..., :3] * (1 - al); o[..., 3:4] = lay[..., 3:4] + o[..., 3:4] * (1 - al)
         return out
 
     # ---------------- walking rig from stand_neutral ----------------

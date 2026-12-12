@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'green-screen-animation', 'tools')); sys.path.insert(0, HERE)
 from rig import Character, blink_state
-import lipsync, props
+import lipsync, props, props_tb
 
 OW, OH, FPS = 1920, 1080, 30
 
@@ -77,6 +77,7 @@ class Story:
               ow = max(8, int(round(pr['w'] * Z / 4)) * 4); lt = t - shot['t0']
               if pr['kind'] == 'tadka': pim = props.tadka_pan(ow, lt, pr['events'])
               elif pr['kind'] == 'dibbi': pim = props.dibbi(ow, min(1.0, max(0.0, (lt - pr.get('close', 1e9)) / 0.7)) if 'close' in pr else pr.get('lid', 1.0))
+              elif pr['kind'] == 'tap': pim = props_tb.tap(ow, t, tuple(pr.get('air', (1e9, 1e9))), pr.get('drop', 1e9))[0]
               else:
                   big = self.prop_img(pr['kind'], 2000)[0]; pim = big.resize((ow, max(1, round(big.height * ow / big.width))), Image.LANCZOS)
               L = (pr['x'] - x0) * Z - pim.width / 2; T = (pr['y'] - y0) * Z - pim.height
@@ -134,6 +135,25 @@ class Story:
         sway = 5.0 * math.sin(2 * math.pi * 0.55 * t + seed) + 2.0 * math.sin(2 * math.pi * 1.35 * t + seed * 0.7)
         return rest * (1 - up) + sway * math.copysign(1.0, A['delta']) * up * -1
 
+    def kit_param(self, who, t, K, seed, a):
+        """arm kit timing (reference): the hand comes up in ~0.3 s as a line starts, beats a little while talking,
+        goes back to rest ~0.3 s after the speaker stops. Returns (t_kit, extra_deg)."""
+        D = 0.3; v = 0.0
+        for s0, s1 in self.arm_spans(who):
+            if s0 <= t < s1 + D:
+                u = min(1.0, (t - s0) / D) if t < s1 else 1.0 - min(1.0, (t - s1) / D)
+                w = u * u * (3 - 2 * u)
+                if s1 - s0 > 6.0:                                    # long speech: the hand drops briefly every ~6 s
+                    for k in range(int((s1 - s0 - 3) // 6)):
+                        c = s0 + 4.5 + 6.0 * k + (seed % 5) * 0.3; d = abs(t - c)
+                        if d < 0.7: w *= 1 - 0.8 * (0.5 + 0.5 * math.cos(math.pi * d / 0.7))
+                v = max(v, w)
+        if a.get('arm_hold') is not None: v = max(v, a['arm_hold'])
+        beat = math.sin(2 * math.pi * 0.9 * t + seed) * 0.6 + math.sin(2 * math.pi * 1.7 * t + seed * 0.7) * 0.4
+        if 'lift' in K: extra = abs(K['lift']) * 0.22 * beat * v * math.copysign(1.0, K['lift'])
+        else: extra = 3.0 * beat * v
+        return v, extra
+
     def draw_actor(self, canvas, a, f, t, x0, y0, Z):
         C = self.char(a['id']); who = a['role']
         mouth = self.mouths.get(who, ['REST'] * self.n)[f]
@@ -153,7 +173,9 @@ class Story:
         gz = self.gaze_at(who, f, speaking) if a.get('gaze', True) else 0.0
         img = self.face(a['id'], pose, mouth, eye, gz).astype(np.float32)
         if pose == 'stand_talk' and arm_t > 0: img = C.gesture_arm(img, arm_t)
-        if 'gesture' not in a and C.arms.get(pose) is not None and a.get('arm', True):
+        if C.kits.get(pose) is not None and a.get('arm', True):
+            img = C.kit_pose(pose, img, *self.kit_param(who, t, C.kits[pose], seed, a))
+        elif 'gesture' not in a and C.arms.get(pose) is not None and a.get('arm', True):
             img = C.arm_pose(pose, img, self.arm_deg(who, t, C.arms[pose], pose, seed))
         plan = self.hold_plan(a['id'], pose, a['hold']) if a.get('hold') else None
         head = 1.5 * math.sin(2 * math.pi * (f + seed * 7) / 180)
@@ -278,6 +300,8 @@ class Story:
         if kind == 'dibbi': return (props.dibbi(int(w), 1.0), None, None)
         if kind == 'thali': return (props.thali_spices(int(w)), None, None)
         if kind == 'kadhai_static': return (props.kadhai(int(w))[0], None, None)
+        if kind == 'tiffin': return (props_tb.tiffin(int(w)), None, None)
+        if kind == 'bucket': return (props_tb.bucket(int(w)), None, None)
 
     # ---------------- inserts ----------------
     def insert(self, canvas, shot, t):
