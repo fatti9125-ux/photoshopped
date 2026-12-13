@@ -1,10 +1,15 @@
-"""Animation test: 2 women + 2 men from the Drive cast — idle, blink, talking (lip-sync + joint arm gestures),
-walking and sitting.
+"""Animation test: 2 women + 2 men from the Drive cast — idle, blink, talking, walking and sitting.
 
-Standing characters: their own Silent_Straight art; forearms cut from it and bent at the elbow to the angles of the
-talking-arm pose pack (Arm Pivots.csv), hands from the pack's hand library scaled to the character's hand;
-blinks built from the character's own eye + the pack's closed-eye line; pack mouths lip-synced to the voice.
-Seated women: their own Seated drawing with its face/arm rig (same as Teen Bahuen scene 1).
+Talking follows the reference episode (watched end to end, talking shots measured frame by frame):
+  * no hand gestures — the arms stay in the character's own drawn rest pose;
+  * the upper body leans 2-3 deg forward from the waist on phrases (ease in ~0.55 s, back ~0.7 s, then rests
+    1.5-2.5 s) and the head adds ~1.5 deg;
+  * one lip set: every talking mouth is the character's OWN lips (same size, same corners) opened — the lower lip
+    drops, the upper lip lifts a little, teeth / mouth inside show between (lipset.py). Nothing is pasted over the
+    closed lips, so they can never show behind a talking mouth.
+Standing characters: their own Silent_Straight art on an arm kit (arms only move for the walk swing);
+blinks built from the character's own eye + the pack's closed-eye line.
+Seated women: their own Seated drawing (same as Teen Bahuen scene 1), same lip set + lean.
 
 usage: python3 demo4.py out.mp4 [--frames a:b] [--still t1,t2,..] [--jobs n]
 """
@@ -16,6 +21,7 @@ TOOLS = os.path.join(HERE, '..', 'green-screen-animation', 'tools'); STORY = os.
 sys.path.insert(0, TOOLS); sys.path.insert(0, STORY)
 from pose2 import Kit2
 from face2 import Face2, BLINK
+from lipset import LipSet
 from rig import Character, blink_state
 import lipsync, props
 
@@ -32,11 +38,11 @@ CAST = {   # code: (pack name, native facing of the Silent_Straight drawing, gen
 # ---------------- timeline ----------------
 # voice lines (source seconds in the Teen Bahuen voiceover) placed on the demo timeline
 LINES = [  # who, demo start, src t0, src t1, gestures [(rel t0, rel t1, pose)]
-    ('B02', 7.0, 19.46, 24.53, [(0.1, 2.3, '02 Palm Up L'), (2.7, 4.9, '06 Explain Both')]),
-    ('M02', 12.6, 7.10, 12.27, [(0.1, 2.4, '05 Point R'), (2.8, 5.0, '02 Palm Up L')]),
-    ('B04', 18.3, 51.98, 57.22, [(0.1, 2.5, '03 Palm Up R'), (2.9, 5.0, '10 Forearm to Chest')]),
-    ('M01', 24.0, 34.37, 40.88, [(0.1, 2.6, '06 Explain Both'), (3.1, 6.2, '04 Point L')]),
-    ('B04', 45.2, 13.14, 16.21, []),          # seated line (seated rig: forearm lift)
+    ('B02', 7.0, 19.46, 24.53, []),           # no hand gestures while talking (reference)
+    ('M02', 12.6, 7.10, 12.27, []),
+    ('B04', 18.3, 51.98, 57.22, []),
+    ('M01', 24.0, 34.37, 40.88, []),
+    ('B04', 45.2, 13.14, 16.21, []),          # seated line
 ]
 T_END = 50.0
 FLOOR = 1880            # courtyard ground line (world y of the feet in the front row)
@@ -72,10 +78,18 @@ class Stand:
         self.K = Kit2(f'{A4}/kits/{code}', f'{A4}/arms/Arm Pivots.csv', name, f'{A4}/layers/{name}.psd')
         sprite = np.array(Image.open(glob.glob(f'{S}/drivechars/{code}*/01_Silent_Straight.png')[0]).convert('RGBA')).astype(np.float32)
         self.pad = self.K.pad
+        P_ = self.pad
+        self.orig = np.zeros(self.K.body.shape, np.float32)       # the untouched drawing (arms at rest = as drawn)
+        self.orig[P_:P_ + sprite.shape[0], P_:P_ + sprite.shape[1]] = sprite
         self.F = Face2(sprite, f'{A4}/face/{code}', pad=self.pad)
+        mx, my = json.load(open(f'{A4}/face/{code}/face.json'))['mouths']['REST']
+        mh, mw = np.array(Image.open(f'{A4}/face/{code}/mouth_REST.png')).shape[:2]
+        self.F.mouths = LipSet(sprite, (mx, my, mx + mw, my + mh), self.g).patches     # own-lips mouth set
+        self.neck = (self.pad + mx + mw / 2, self.pad + my + mh + 40)                  # head pivot (under the chin)
         al = self.K.body[..., 3] > 128
         ys, xs = np.where(al); self.feet = ((xs[ys > ys.max() - 40].min() + xs[ys > ys.max() - 40].max()) / 2, ys.max())
         self.H = ys.max() - ys.min()
+        self.waist = (self.feet[0], ys.min() + 0.46 * self.H)
         self.seed = zlib.crc32(code.encode()) % 57
         if self.g == 'm': self._legs_setup()
 
@@ -110,15 +124,19 @@ class Stand:
             ang['L'] += 9 * math.sin(ph); ang['R'] += 9 * math.sin(ph)
         return ang, hand
 
-    def render(self, t, f, mouth, gest, walk_phase=None, blink_off=0):
+    def render(self, t, f, mouth, gest, walk_phase=None, blink_off=0, lean=(0.0, 0.0)):
         ang, hand = self.arm_angles(t, gest, walk_phase)
         body = self.K.body
         if walk_phase is not None: body = self.walk_body(walk_phase)
-        out = self.K.render(ang, hand, body=body)
+        if walk_phase is None and all(abs(v) < 0.01 for v in ang.values()) and not any(hand.values()):
+            out = self.orig.copy()                         # rest pose: the original art, no kit seams at all
+        else:
+            out = self.K.render(ang, hand, body=body)
         k = (f - self.seed - blink_off) % 62
         lid = BLINK[k - 1] if 1 <= k <= len(BLINK) else 0.0
         self.F.draw(out, lid, mouth)
-        return out
+        fwd = 1.0 if self.native == 'right' else -1.0
+        return lean_warp(out, self.waist, 0.08 * self.H, fwd * lean[0], self.neck, 28, fwd * lean[1])
 
     def walk_body(self, ph):
         """3/4 view walk: the legs take turns — one foot lifts and steps forward while the other stays planted
@@ -143,6 +161,30 @@ class Stand:
         return cv2.remap(b, (xx - dx).astype(np.float32), (yy - dy).astype(np.float32), cv2.INTER_LINEAR)
 
 
+def lean_warp(img, waist, band, deg_t, neck, band_h, deg_h):
+    """talking lean: the upper body rotates about the waist (blended over +-band so the cloth bends), the head
+    rotates a little more about the neck. Positive = top moves right. img: RGBA float32 (straight alpha)."""
+    if abs(deg_t) < 0.02 and abs(deg_h) < 0.02: return img
+    H, W = img.shape[:2]
+    ys, xs = np.where(img[..., 3] > 2)
+    y0, y1 = max(0, ys.min() - 40), min(H, int(waist[1] + band + 2))          # rows below the bend do not move
+    x0, x1 = max(0, xs.min() - 60), min(W, xs.max() + 60)
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    sx, sy = xx.copy(), yy.copy()
+    for (cx, cy), b, deg in ((waist, band, deg_t), (neck, band_h, deg_h)):
+        if abs(deg) < 0.02: continue
+        w = np.clip((cy + b - yy) / (2 * b), 0, 1); w = w * w * (3 - 2 * w)
+        a = -np.radians(deg) * w                      # inverse map: rotate back
+        dx, dy = xx - cx, yy - cy
+        sx += dx * np.cos(a) - dy * np.sin(a) + cx - xx
+        sy += dx * np.sin(a) + dy * np.cos(a) + cy - yy
+    pm = img.copy(); pm[..., :3] *= pm[..., 3:4] / 255
+    win = cv2.remap(pm, sx, sy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0).clip(0, 255)
+    win[..., :3] = np.where(win[..., 3:4] > 1e-3, win[..., :3] / np.maximum(win[..., 3:4] / 255, 1e-3), 0)
+    out = img.copy(); out[y0:y1, x0:x1] = win
+    return out
+
+
 SIT = {  # seated drawing -> standing scale (eye spacing standing / seated), stool (x frac, seat y frac, width frac)
     'B02': (84 / 95.5, (0.27, 0.66, 0.50), 'right'), 'B04': (82 / 90.0, (0.67, 0.60, 0.50), 'left')}   # + facing as drawn
 
@@ -153,20 +195,27 @@ class Seated:
         self.C = Character(f'{S}/tb/parts/{code}'); self.pose = pose; self.code = code
         self.seed = zlib.crc32(code.encode()) % 57
         self.k, self.stool, self.native = SIT[code]
+        P = self.C.poses[pose]; M = self.C.rig[pose]['mouth']
+        self.L = LipSet(P['img'].astype(np.float32), (M['x0'], M['y0'], M['x1'], M['y1']), 'f')
+        pad = 88; H0 = P['img'].shape[0] - 2 * pad
+        ax, ay = Character.feet_anchor(P['img'])
+        self.waist = (ax, self.stool[1] * H0 + pad - 0.05 * H0)
+        self.neck = ((M['x0'] + M['x1']) / 2, M['y1'] + 40)
+        self.band = 0.05 * H0
 
-    def render(self, t, f, mouth, talk_v):
+    def render(self, t, f, mouth, lean=(0.0, 0.0)):
         C = self.C; P = C.poses[self.pose]
         eye = blink_state(f, self.seed + 11)
-        mm = {'A': 'A', 'E': 'E', 'O': 'O', 'U': 'U', 'MBP': 'MBP', 'REST': 'REST', 'SOFT': 'U', 'FV': 'E', 'L': 'E'}.get(mouth, 'REST')
-        img = C.face(self.pose, mm, eye, 0.0).astype(np.float32)
-        K = C.kits.get(self.pose)
-        if K is not None:
-            beat = math.sin(2 * math.pi * 0.9 * t + self.seed) * 0.6 + math.sin(2 * math.pi * 1.7 * t) * 0.4
-            extra = abs(K['lift']) * 0.22 * beat * talk_v * math.copysign(1.0, K['lift']) if 'lift' in K else 3 * beat * talk_v
-            img = C.kit_pose(self.pose, img, talk_v, extra)
-        head = 1.5 * math.sin(2 * math.pi * (f + self.seed * 7) / 180)
+        img = C.face(self.pose, 'REST', eye, 0.0).astype(np.float32)
+        self.L.draw(img, mouth)                      # own-lips mouth set (REST / MBP = the drawn lips)
+        if C.kits.get(self.pose) is not None:
+            img = C.kit_pose(self.pose, img, 0.0, 0.0)   # arms stay at rest while talking
+        head = 1.0 * math.sin(2 * math.pi * (f + self.seed * 7) / 180)
         breath = P['H'] * 0.006 * (0.5 - 0.5 * math.cos(2 * math.pi * (f + self.seed * 5) / 90))
-        return C.warp(self.pose, img, head_deg=head, breath=breath), Character.feet_anchor(P['img'])
+        img = C.warp(self.pose, img, head_deg=head, breath=breath)
+        fwd = 1.0 if self.native == 'right' else -1.0
+        img = lean_warp(img.astype(np.float32), self.waist, self.band, fwd * lean[0], self.neck, 26, fwd * lean[1])
+        return img, Character.feet_anchor(P['img'])
 
 
 # ---------------- the demo ----------------
@@ -199,6 +248,22 @@ class Demo:
         mix = ''.join(f'[a{i}]' for i in range(len(LINES)))
         fc = ';'.join(flt) + f';{mix}amix=inputs={len(LINES)}:normalize=0,apad=whole_dur={T_END}[out]'
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', VO, '-filter_complex', fc, '-map', '[out]', '-ac', '2', '-ar', '48000', '-t', str(T_END), self.audio], check=True)
+
+    def lean(self, key, t):
+        """(torso deg, head deg) talking lean, measured on the reference: forward lean on a phrase, ease in 0.55 s,
+        hold 0.2 s, ease back 0.7 s, rest 1.4-2.4 s; head follows with a little extra"""
+        v = 0.0
+        for i, (s0, s1) in enumerate(self.turns.get(key, [])):
+            if not (s0 - 0.1 <= t <= s1 + 1.6): continue
+            tk = s0 + 0.08; k = 0
+            while tk < s1 - 0.5:
+                amp = 1.0 if k % 2 == 0 else 0.7
+                u = t - tk
+                if 0 <= u < 1.45:
+                    p = smooth(u / 0.55) if u < 0.55 else (1.0 if u < 0.75 else 1 - smooth((u - 0.75) / 0.7))
+                    v = max(v, amp * p)
+                k += 1; tk += 2.6 + 0.9 * ((zlib.crc32(f'{key}{i}{k}'.encode()) % 100) / 100.0)
+        return 2.6 * v, 1.6 * v
 
     def mouth(self, key, f):
         m = self.mouths.get(key)
@@ -308,7 +373,8 @@ class Demo:
     def draw_stand(self, canvas, a, t, f, x0, y0, Z):
         A = self.st[a['who']]
         mouth = self.mouth(a['who'], f) if t < 40 else 'REST'
-        img = A.render(t, f, mouth, self.gest.get(a['who'], []), a.get('walk'))
+        lean = self.lean(a['who'], t) if t < 40 and a.get('walk') is None else (0.0, 0.0)
+        img = A.render(t, f, mouth, self.gest.get(a['who'], []), a.get('walk'), lean=lean)
         # idle sway + breathing (about the feet), walking bob
         fx, fy = A.feet
         sway = 0.35 * math.sin(2 * math.pi * (t * 0.23 + A.seed * 0.1))
@@ -334,13 +400,8 @@ class Demo:
     def draw_sit(self, canvas, a, t, f, x0, y0, Z):
         A = self.sit[a['who']]
         key = a['who'] + '_sit'
-        talk = 0.0
-        for s0, s1 in self.turns.get(key, []):
-            if s0 - 0.12 <= t < s1 + 0.6:
-                u = smooth((t - s0 + 0.12) / 0.3) if t < s1 else 1 - smooth((t - s1) / 0.3)
-                talk = max(talk, u)
         mouth = self.mouth(key, f)
-        img, (ax, ay) = A.render(t, f, mouth, talk)
+        img, (ax, ay) = A.render(t, f, mouth, self.lean(key, t))
         # settle: drop onto the stool over 0.25 s after sitting
         k = min(1.0, (t - a['t_sit']) / 0.25)
         ay = ay + (1 - smooth(k)) * 40

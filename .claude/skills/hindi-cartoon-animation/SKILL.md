@@ -84,6 +84,17 @@ Keep a model sheet per character and never deviate. Lock these attributes in eve
 - While speaking, the **head is tweened** continuously: slow tilt/bob of 2–5°, plus a small nod on stressed words. Eyebrows lift on questions/emphasis.
 - The speaker's **eyes stay on the listener**; the speaker still blinks on schedule (4.3).
 - **One speaker at a time**. All other mouths are closed.
+- **Full-episode check (30-min reference "5 जुगाड़ू बहुएँ", watched end to end + talking shots measured frame by frame):**
+  - **No hand gestures while talking** in normal dialogue — arms stay in the drawn rest pose; group and two-shots
+    are all arms-down. (Pointing appears only as a rare story beat.)
+  - **Body while talking**: the upper body leans ~3–5° from the waist as one piece (head + torso), ease in
+    ~16 frames, ease back ~20 frames, then rests 45–80 frames before the next lean; the head adds ~1–2° on top.
+    In close-ups the head alone tilts ~3.5° over ~10 frames and holds.
+  - **One lip set**: every talking mouth is the same lips as the closed mouth — same width, same corners, same
+    colour. Opening = lower lip drops (most in the middle), upper lip lifts a little, upper-teeth band / dark inside
+    / tongue in the gap; "O" pulls the corners in. Shapes held 2–6 frames. The closed lips are never visible behind
+    an open mouth. Implementation: `samples/green-screen-animation/tools/lipset.py` (builds the set from the
+    character's own HD lips; men: lower lip drops under the moustache, moustache stays on top).
 
 ### 4.2 Listening / idle (quiet poses) — see `frame-strips/listener-blink_clip07.jpg`
 - Mouth closed (lips may shift very slightly).
