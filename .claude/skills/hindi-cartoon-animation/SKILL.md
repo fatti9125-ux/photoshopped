@@ -237,3 +237,61 @@ Frame-difference pass over all 54,596 frames, plus contact sheets every 5 s and 
   Rig for art drawn with a raised palm-up arm: `Character._prep_arm` cuts the forearm+hand that sticks out of the body (a
   morphological opening at forearm width removes it), the elbow is the middle of that cut, a round joint disc hides the seam;
   `Character.arm_pose(p, img, deg)` rotates it (standing: lowers to hang at the side; seated: ~55 % so the hand rests on the knee).
+
+---
+
+## 9. Production rules from the user's notes (Teen Bahuon) — these override anything above
+
+### 9.1 Pose and view
+- **3/4 view in every scene. Never use a front-facing drawing.** Pick the 3/4 drawing of each character and mirror it so
+  they face whoever they talk to. If the only drawing of a pose is frontal, pick another pose (e.g. Sasur sits at the table
+  in his 3/4 cooking-stance drawing; the ladle hand stays below the tabletop).
+- **No hand gestures while talking** (this replaces the "talking arm" in 8.x). Arms stay as drawn; the body talks with the lean
+  in 4.1 and the lip set.
+- One costume per character per scene: if two drawings of a character have different sweaters, use only one of them in that
+  scene (e.g. seated men use their Seated_Listening drawing for the whole dining scene).
+
+### 9.2 Talking camera
+- **While someone talks, the camera holds a medium single on that character**: head near the top (about 10 % room), cut at the
+  hips or upper thighs, so the speaker fills the frame height. A neighbour may be cut off at the frame edge. Put lead
+  room on the side they look toward.
+- Slow eased push-in on the single (3–8 % over the shot). Change shot on each new speaker. Use a 2–3 s reaction single or group
+  shot inside a long speech (over about 7 s).
+- Coverage: wide row to establish → singles on each line → group or reaction shot → inserts for the narration.
+- Narration lines get inserts on the props the narrator names (tap, kadhai, calendar, basket), not a talking head.
+
+### 9.3 Dining-table staging (as in the reference)
+- Use a plate whose chairs and table are **separate layers** (Drive BGs `38_Indoor_Dining_Wide`, `10_Indoor_Dining_Room`).
+  Stack the layers in this order: wall plate → chairs → people → table base and legs → tabletop and cloth → props on the table.
+- Seated people sit **behind** the table. The tabletop edge hides them from the lap down, so hands on knees never show above
+  the table. On plate 38: seated head top y≈2035, tabletop edge y≈2881. Women standing behind the table: their head is about
+  0.27 m (≈350 px) above a seated head, and their feet are hidden.
+- Men in a row on chairs 1–4 face right. The women stand at the other end facing them. An entrance comes from the stairs on
+  the right. Leave unused chairs out.
+
+### 9.4 Backgrounds (Drive folder "BGs", 39 PSDs, 7680×4320)
+- Download each PSD with the `drive.usercontent.google.com/download?id=<id>&export=download&confirm=t` URL; the Drive
+  connector refuses files over 10 MB. Export `bg.png` plus every named layer as a cut-out PNG, with its bbox in
+  `layers.json`. Layer PNGs are cropped, so paste each one at its bbox x0, y0.
+- Plate scale: on plate 38, 1 m ≈ 1300 px (chair back height); on plate 22, 1 m ≈ 1900 px (fridge height). Set each sprite's
+  scale per plate from such an object.
+- Plates used in Teen Bahuon scene 1: 24 house entry (opening, with drifting fog), 38 dining wide, 22 kitchen fridge (tap and
+  bucket on the stone wall, fridge and calendar), 05 kitchen (stove and kadhai). Plate 21 (counter) is a blurry photo; avoid it.
+
+### 9.5 Blinks and mouths on seated or other pose drawings
+- The face pack is cut from Silent_Straight. To move it onto any other drawing of the same character, run
+  `tools/face_register.py standing.png face_dir pose.png out_dir`. It matches the face over scale, rotation and position
+  (typical match 0.6–0.9, scale 1.13–1.25).
+- Then use `Face2(pose_sprite, out_dir, own=True)`. The lid is built from that drawing's own eye opening, and the closed line
+  is moved onto it. This removes the flat skin ovals and the iris showing through.
+- **Glasses** (Sasur): the rim touches the eye, and the own-eye lid can break the rim. Draw his blink only when he is small in
+  frame; in close shots hold the blink.
+- `LipSet` lip kinds:
+  - 'f': red lips, bounded to the solid red so chin shading and the jaw-outline fringe are left out.
+  - 'p': unpainted or elder lips (darker than the skin, still warm). Clean-shaven men and Saas fall back to it automatically.
+  - 'm': moustache.
+  Always check a lip-set sheet (closed, half, ¾, closed eye, A, O, E) for every character and pose before a render.
+
+### 9.6 Reference implementation
+`samples/teen-bahuen/scene1_v2.py`: the whole of scene 1 (2:22.6), covering the speaker turns, shot list, dining staging,
+inserts, fog, calendar and milk bill, laundry basket, and a multiprocess render.

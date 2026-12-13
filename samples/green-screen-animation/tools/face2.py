@@ -18,10 +18,37 @@ BLINK = [0.45, 0.8, 1.0, 1.0, 1.0, 0.8, 0.45]     # per frame (≈ 8-frame blink
 def _lum(rgb): return rgb @ np.array([0.299, 0.587, 0.114], np.float32)
 
 
+def _own_opening(reg, approx):
+    """the eye opening of the drawing itself near the pack's (registered) opening: whites + iris + pupil, i.e.
+    everything around the whites that is not skin, closed up and cut to the eye's own outline"""
+    rgb = reg[..., :3]; lum = _lum(rgb); sat = rgb.max(-1) - rgb.min(-1); al = reg[..., 3] > 200
+    near = cv2.dilate(approx.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))) > 0
+    white = near & al & (lum > 175) & (sat < 55)
+    if white.sum() < 12: return None
+    skin = (lum > 128) & ((rgb[..., 0] - rgb[..., 2]) > 40) & (sat > 45)
+    from scipy import ndimage
+    cand = near & al & ~skin
+    lab, n = ndimage.label(cand)
+    ids = np.unique(lab[white]); ids = ids[ids > 0]
+    reg_m = np.isin(lab, ids)
+    # thin things (lashes, glasses rims, hair strands) off; the opening is thick
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    body = cv2.morphologyEx(reg_m.astype(np.uint8), cv2.MORPH_OPEN, k) > 0
+    lab2, n2 = ndimage.label(body)
+    ids2 = np.unique(lab2[white & body]); ids2 = ids2[ids2 > 0]
+    if not len(ids2): return None
+    o = ndimage.binary_fill_holes(np.isin(lab2, ids2))
+    # sanity: about the pack eye's size
+    if not (0.45 * approx.sum() < o.sum() < 2.2 * approx.sum()): return None
+    return o
+
+
 class Face2:
-    def __init__(self, sprite, face_dir, pad=0):
+    def __init__(self, sprite, face_dir, pad=0, own=False):
         """sprite: RGBA float array of the ORIGINAL standing sprite (unpadded); pad: offset of the canvas the
-        face will be drawn on (arm2 kits use a padded canvas)"""
+        face will be drawn on (arm2 kits use a padded canvas).
+        own=True: the eye opening is taken from THIS drawing (pose drawings whose pack was moved on with
+        face_register.py: the eye may look another way than the pack's, so the pack only says where the eye is)"""
         self.pad = pad
         m = json.load(open(f'{face_dir}/face.json'))
         self.eyes = {}
@@ -47,6 +74,13 @@ class Face2:
             e0 = ndimage.binary_fill_holes(e0)
             eye = np.zeros(reg.shape[:2], bool); ox, oy = x0 - X0, y0 - Y0
             eye[oy:oy + h, ox:ox + w] = e0
+            shift = (0, 0)
+            if own:
+                o = _own_opening(reg, eye)
+                if o is not None:
+                    a0 = np.argwhere(eye).mean(0); a1 = np.argwhere(o).mean(0)
+                    shift = (int(round(a1[1] - a0[1])), int(round(a1[0] - a0[0])))
+                    eye = o
             # hair next to the eye: thick dark areas reaching the crop border (pupils are inside the eye,
             # lashes are thin) - the pack's closed layer paints skin over it, but the lid must not
             dk = (_lum(rgb) < 135).astype(np.uint8)
@@ -115,6 +149,8 @@ class Face2:
             ink_a[cv2.dilate(thick.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
             ink = np.zeros((*eye.shape, 4), np.float32)
             ink[oy:oy + h, ox:ox + w, :3] = cl_rgb; ink[oy:oy + h, ox:ox + w, 3] = ink_a * 255
+            if shift != (0, 0):         # the closed line sits on this drawing's eye, not on the pack's
+                ink = np.roll(ink, shift, axis=(1, 0))
             self.eyes[s] = dict(org=(X0, Y0), eye=eye, lid=lid, top=top, bot=bot, ink=ink, reg=reg, cover=coverF)
         self.mouths = {}
         for k, (x, y) in m['mouths'].items():

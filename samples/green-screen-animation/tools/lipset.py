@@ -8,6 +8,7 @@ the lips themselves move.
 
 Women: red lips (upper + lower, split along the dark lip line).
 Men: the upper lip is under the moustache; the lower lip drops below it and the moustache stays on top.
+Clean-shaven men ('m' with no moustache over the box): pale lips found by a weaker colour step ('p').
 
 usage (library):  L = LipSet(rgba_float32, (x0, y0, x1, y1) box around the lips, 'f'|'m')
                   L.patches -> {viseme: (rgba float32, x, y)}  (drop-in for Face2.mouths)
@@ -49,9 +50,25 @@ class LipSet:
         sk = (reg[..., 3] > 200) & (L > np.percentile(L[reg[..., 3] > 200], 55))
         skL, skRG = np.median(L[sk]), np.median(rg[sk])
         self.must = np.zeros((h, w), np.float32)
+        if kind == 'm':   # clean-shaven man: no moustache over the mouth -> his lips are found like a woman's
+            hair = (L < 75) & (rg < 60) & (reg[..., 3] > 200)
+            top = np.zeros_like(inbox); top[y0 - self.Y0:y0 - self.Y0 + max(3, int(bh * 0.4)), x0 - self.X0:x1 - self.X0] = True
+            if (top & hair).sum() < 0.04 * top.sum(): kind = self.kind = 'p'
         if kind == 'f':
             lip = inbox & (rg > skRG + 45) & (L < skL - 30)
-        else:
+            if lip.sum() < 0.04 * inbox.sum(): kind = self.kind = 'p'     # elder / unpainted lips
+            else:   # only around the solid red of the lips (pink chin shading / outline fringe are not lips)
+                core = lip & (rg > skRG + 0.65 * (np.percentile(rg[lip], 98) - skRG))   # the strongest red only
+                lb, ln = ndimage.label(core)
+                if ln:
+                    sz = ndimage.sum(np.ones_like(lb), lb, range(1, ln + 1))
+                    big = [i + 1 for i in range(ln) if sz[i] >= 0.25 * sz.max()]
+                    ys_, xs_ = np.where(np.isin(lb, big))
+                    box_ = np.zeros_like(lip); box_[max(0, ys_.min() - 6):ys_.max() + 7, max(0, xs_.min() - 5):xs_.max() + 6] = True
+                    lip &= box_
+        if kind == 'p':   # unpainted (brownish) lips: darker than the skin, still warm
+            lip = inbox & (L < skL - 45) & (rg > skRG - 40)
+        elif kind == 'm':
             hair = (L < 75) & (rg < 60) & (reg[..., 3] > 200)
             lab_h, nh = ndimage.label(hair)
             if nh:   # the moustache = hair blobs reaching into the top of the box (not the collar/scarf below)
@@ -61,12 +78,30 @@ class LipSet:
             self.must = cv2.GaussianBlur(np.clip((120 - L) / 45, 0, 1) * ndimage.binary_dilation(hair, iterations=2), (0, 0), 0.6)
             score = (rg - skRG) + 0.5 * (skL - L)
             lip = inbox & (score > 16) & (L > 55) & ~ndimage.binary_dilation(hair, iterations=1)
+        # never the drawing's outer edge: the outline's coloured fringe next to the jaw is not lips
+        lip &= ndimage.binary_erosion(reg[..., 3] > 200, iterations=6)
         lip = ndimage.binary_opening(lip, iterations=1)
         lab, n = ndimage.label(ndimage.binary_closing(lip, iterations=3))
         if n == 0: raise ValueError('no lips found')
         sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
-        lip = ndimage.binary_fill_holes(lab == (1 + int(np.argmax(sizes))))
-        if kind == 'f':   # the dark corner tips belong to the lips (they move with them)
+        main = lab == (1 + int(np.argmax(sizes)))
+        # a stray patch glued on by the closing (outline fringe at the jaw, a red earring) shows as a thin neck:
+        # an opening at about half the lip height cuts it off; keep the largest part
+        r = max(2, int(0.18 * (np.ptp(np.where(main)[0]) + 1)))
+        core = ndimage.binary_opening(main, structure=np.ones((3, 3)), iterations=r)
+        cl_, cn = ndimage.label(core)
+        if cn > 1:
+            cs = ndimage.sum(np.ones_like(cl_), cl_, range(1, cn + 1))
+            keep = cl_ == (1 + int(np.argmax(cs)))
+            main &= ndimage.binary_dilation(keep, iterations=r + 1)
+        lip = ndimage.binary_fill_holes(main)
+        if kind in 'fp':  # thin tails (the jaw outline, chin shading strokes) off: keep the thick body of the lips
+            body = ndimage.binary_opening(lip, iterations=3)
+            bl, bn = ndimage.label(body)
+            if bn:
+                bs = ndimage.sum(np.ones_like(bl), bl, range(1, bn + 1))
+                lip &= ndimage.binary_dilation(bl == 1 + int(np.argmax(bs)), iterations=3)
+        if kind in 'fp':   # the dark corner tips belong to the lips (they move with them)
             lip |= ndimage.binary_dilation(lip, iterations=4) & (L < skL - 35) & inbox
         if kind == 'm':
             # men: the mouth line is the moustache's lower edge between the lip corners; the lower lip is a lens
@@ -133,7 +168,7 @@ class LipSet:
 
     def _make(self, k):
         d, du, sx, teeth, tongue = SHAPES[k]
-        T = self.T; d *= T; du *= T if self.kind == 'f' else 0.0
+        T = self.T; d *= T; du *= T if self.kind in 'fp' else 0.0
         if self.kind == 'm': sx = 1 - (1 - sx) * 0.5
         h, w = self.lipA.shape
         yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
