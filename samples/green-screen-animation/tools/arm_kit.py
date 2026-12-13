@@ -164,18 +164,58 @@ def _diffuse_fill(img, hole, dark=110, ref=None, tol=28):
     return out
 
 
+def tile_fill(body, rem, fillm, fd):
+    """fill the hole with the cloth right next to it, mirrored back and forth along `dir` (a direction in the
+    drawing, e.g. [0, 1] = take the trousers below, [1, 0.3] = follow a sloping belt to the right).
+    The drawn texture (knit dots, ribbing, a trouser edge with its outline) carries on unbroken.
+    alpha 'copy' takes the source transparency too (the cloth edge comes along), 'solid' makes the hole opaque."""
+    u = np.asarray(fd.get('dir', [0, 1]), np.float64); u = u / np.hypot(*u)
+    per = int(fd.get('period', 30)); H, W = fillm.shape
+    ys, xs = np.where(fillm); py, px = ys.astype(np.float64), xs.astype(np.float64)
+    blocked = fillm | rem
+    k = np.zeros(len(ys)); todo = np.ones(len(ys), bool)
+    for step in range(1, 700):
+        if not todo.any(): break
+        cy = np.clip(np.round(py[todo] + u[1] * step).astype(int), 0, H - 1)
+        cx = np.clip(np.round(px[todo] + u[0] * step).astype(int), 0, W - 1)
+        out = ~blocked[cy, cx]
+        idx = np.where(todo)[0][out]; k[idx] = step; todo[idx] = False
+    k[todo] = 1
+    m = (k - 1) % (2 * per); mir = np.where(m < per, m, 2 * per - 1 - m)
+    sy = np.clip(np.round(py + u[1] * (k + mir)).astype(int), 0, H - 1)
+    sx = np.clip(np.round(px + u[0] * (k + mir)).astype(int), 0, W - 1)
+    bad = blocked[sy, sx]       # the source strip ran into another hole: use the first clean pixel
+    sy = np.where(bad, np.clip(np.round(py + u[1] * k).astype(int), 0, H - 1), sy)
+    sx = np.where(bad, np.clip(np.round(px + u[0] * k).astype(int), 0, W - 1), sx)
+    if fd.get('band'):          # horizontal fill from a fixed clean strip of the cloth (no shading of the old arm)
+        b0, b1 = fd['band']; pb = b1 - b0
+        def mr(d): m = d % (2 * pb); return np.where(m < pb, m, 2 * pb - 1 - m)
+        bx = np.where(xs < b0, b0 + mr(b0 - 1 - xs), b1 - 1 - mr(np.maximum(xs - b1, 0)))
+        by = ys.copy()
+        for r0, r1 in fd.get('band_skip', []):   # rows of the strip with shading on them: mirror the rows above
+            r = (by >= r0) & (by < r1); by = np.where(r, 2 * r0 - 1 - by, by)
+        ok = ~rem[by, bx]; sx = np.where(ok, bx, sx); sy = np.where(ok, by, sy)
+    out = body.copy(); out[ys, xs] = body[sy, sx]
+    if fd.get('alpha', 'copy') == 'solid': out[ys, xs, 3] = 255
+    return out
+
+
 def repaint(body, rem, hw, poly, fd, inkline, lama, pad):
     """one cloth region behind the removed forearm: `poly` bounds it (base coords, padded), `ink` is the hidden
     outline to redraw, `sample` a point on the same cloth (picks the paint colour), `grow` px of cast shadow
     around the old arm that is repainted too (the cloth print is kept)"""
     grow = int(fd.get('grow', 2))
     fillm = poly_mask(hw, poly) & ndimage.binary_dilation(rem, iterations=grow)
+    if fd.get('whole'): fillm = poly_mask(hw, poly)            # repaint the whole region (cloth edge to cloth edge)
     if fd.get('keep') is not None: fillm &= ~fd['keep']        # never repaint the cuff / shoulder overlay
     ref = None
     if fd.get('sample'):
         x, y = fd['sample'][0] + pad, fd['sample'][1] + pad
         ref = np.median(body[y - 3:y + 4, x - 3:x + 4, :3].reshape(-1, 3), 0)
-    if fd.get('mode', 'diffuse') == 'lama':
+    if fd.get('mode') == 'tile':
+        if fd.get('band'): fd = dict(fd, band=[b + pad for b in fd['band']], band_skip=[[a + pad, b + pad] for a, b in fd.get('band_skip', [])])
+        body = tile_fill(body, rem, fillm, fd)
+    elif fd.get('mode', 'diffuse') == 'lama':
         filled = lama_fill(body, fillm, lama, ref=ref)
         d = ndimage.distance_transform_edt(fillm); f = np.clip(d / max(grow, 1), 0, 1)
         f = np.where(rem & fillm, 1.0, f)[..., None]
@@ -230,7 +270,7 @@ def repaint(body, rem, hw, poly, fd, inkline, lama, pad):
         ink = Image.new('L', (hw[1], hw[0]), 0)
         ImageDraw.Draw(ink).line([tuple(p) for p in inkline], fill=255, width=int(fd.get('ink_w', 5)), joint='curve')
         ink = ndimage.gaussian_filter(np.array(ink).astype(np.float32) / 255, 0.6)
-        ink *= ndimage.binary_dilation(rem, iterations=grow + 3)
+        ink *= ndimage.binary_dilation(poly_mask(hw, poly) if fd.get('whole') or fd.get('ink_free') else rem, iterations=grow + 3)
         ink *= ndimage.binary_dilation(body[..., 3] > 128, iterations=3)
         col = np.array(fd.get('ink_rgb', [30, 22, 40]), np.float32)
         body[..., :3] = body[..., :3] * (1 - ink[..., None]) + col * ink[..., None]
