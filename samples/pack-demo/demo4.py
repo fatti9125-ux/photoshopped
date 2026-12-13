@@ -350,6 +350,21 @@ class Demo:
 
 
 def render(out, frames, jobs, stills=None):
+    if jobs > 1 and not stills:          # the parent only cuts the audio; each worker builds its own scene
+        audio = f'{S}/anim4/demo_audio.wav'
+        if not os.path.exists(audio): Demo.build_audio(type('A', (), {'audio': audio})())
+        n = int(T_END * FPS); a, b = frames if frames else (0, n)
+        ch = np.linspace(a, b, jobs + 1).astype(int); procs = []; parts = []
+        for i in range(jobs):
+            p = f'{out}.part{i}.mp4'; parts.append(p)
+            procs.append(subprocess.Popen([sys.executable, __file__, p, '--frames', f'{ch[i]}:{ch[i + 1]}', '--jobs', '1']))
+        bad = [p.wait() for p in procs]
+        assert not any(bad), bad
+        with open(out + '.list', 'w') as fh: fh.writelines(f"file '{os.path.abspath(p)}'\n" for p in parts)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', out + '.list', '-i', audio,
+                        '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], check=True)
+        for p in parts + [out + '.list']: os.remove(p)
+        return
     D = Demo()
     if stills:
         ims = [D.frame(int(round(t * FPS))) for t in stills]
@@ -358,18 +373,6 @@ def render(out, frames, jobs, stills=None):
         for i, im in enumerate(ims): sheet.paste(im.resize((w, h), Image.LANCZOS), ((i % cols) * w, (i // cols) * h))
         sheet.save(out); return
     a, b = frames if frames else (0, D.n)
-    if jobs > 1:
-        ch = np.linspace(a, b, jobs + 1).astype(int); procs = []; parts = []
-        for i in range(jobs):
-            p = f'{out}.part{i}.mp4'; parts.append(p)
-            procs.append(subprocess.Popen([sys.executable, __file__, p, '--frames', f'{ch[i]}:{ch[i + 1]}', '--jobs', '1']))
-        bad = [p.wait() for p in procs]
-        assert not any(bad), bad
-        with open(out + '.list', 'w') as fh: fh.writelines(f"file '{os.path.abspath(p)}'\n" for p in parts)
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', out + '.list', '-i', D.audio,
-                        '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], check=True)
-        for p in parts + [out + '.list']: os.remove(p)
-        return
     enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{OW}x{OH}', '-r', str(FPS), '-i', '-',
                             '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', '-threads', '2', out], stdin=subprocess.PIPE)
     for f in range(a, b): enc.stdin.write(D.frame(f).tobytes())
