@@ -295,3 +295,41 @@ Frame-difference pass over all 54,596 frames, plus contact sheets every 5 s and 
 ### 9.6 Reference implementation
 `samples/teen-bahuen/scene1_v2.py`: the whole of scene 1 (2:22.6), covering the speaker turns, shot list, dining staging,
 inserts, fog, calendar and milk bill, laundry basket, and a multiprocess render.
+
+### 9.7 Set the scene where the script says (scene 1 = kitchen) — user notes, v3
+- **Read the script's scene line first** and stage the scene there. Teen Bahuon scene 1 is the KITCHEN: Rajesh asks for his
+  tiffin, his brother Deepak walks into the kitchen asking for his sweater, the three bahus are in the kitchen, and Saas comes in later.
+- **Set the room before anything happens.** Every prop the script names is already in place from the first frame:
+  - the three open tiffins together in one place;
+  - the empty balti under the tap;
+  - last night's kadhai on the stove, which Saas looks at later;
+  - the calendar under the milk bill on the fridge;
+  - the laundry basket in the corner.
+- **Utensils sit ON the counter top, never below it** (plate 22: counter top y ≈ 1965). Only the laundry basket stands on the floor.
+- **Old food looks old.** Use dry, dark, stale browns, a crust ring at the pot wall and cracks. No steam. Any smell is a faint
+  dull-grey wisp.
+- **Props come from Google's open-source Noto Emoji vectors** (github.com/googlefonts/noto-emoji, `2D/svg`, Apache-2.0/OFL).
+  Copy the SVGs used into the repo with the licence (`samples/teen-bahuen/props_noto/`). `props_noto.py` renders and arranges them:
+  - 🍲 old kadhai: the steam path is dropped from the SVG and the food fills are swapped for dry colours;
+  - 🚰 tap: the glass is cut off; it has an air puff and a drop;
+  - 🪣 bucket;
+  - 🧺 basket with 👚 👕 🧣 heaped inside;
+  - 🗓 calendar with five days ringed red and a 🔑 in the first;
+  - 🧾 milk bill.
+
+  Draw a prop yourself only when Noto has no such vector (e.g. the steel tiffin).
+- **Characters face each other.** Measure each drawing's facing before staging, because file names and memory are not reliable.
+  Compare the mouth centre with the middle of the head at eye height: mouth to the right of the middle means the face is
+  turned right. Hair falling to one side skews this, so check by eye.
+  - Measured: B02, B03, S01 face right. B04 faces left. M02, M04 Seated_Listening face left. M01 Walking_With_Bag faces
+    left. S02 Walking_With_Chai and Cooking_Stance face left.
+  - Stage the groups so most drawings need no mirror: on plate 22 the bahus stand on the left facing right, and the men sit
+    on mudhas on the right facing left.
+  - Whoever someone answers, they face that person (e.g. Mohan turns to Deepak while Deepak is there).
+- **Eye line**: if a drawing's eyes look the other way from its face (M02 seated), slide the irises with
+  `Face2.look(img, frac)`. It moves iris and pupil inside the drawing's own eye opening; outline and lashes stay as drawn.
+  Blinks still work on top.
+- **Front-facing standing drawings of the men are not used.** The men sit on mudhas in their 3/4 Seated_Listening drawings.
+  A man who walks in uses his 3/4 Walking_With_Bag drawing, with the leg-lift walk warp and a bob. The mudha is drawn per frame
+  under his hips, so it follows when he is mirrored.
+- Reference implementation: `samples/teen-bahuen/scene1_v3.py` (kitchen, 2:22.6).

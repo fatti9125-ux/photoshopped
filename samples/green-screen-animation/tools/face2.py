@@ -157,6 +157,35 @@ class Face2:
             if k == 'REST': continue
             self.mouths[k] = (np.array(Image.open(f'{face_dir}/mouth_{k}.png').convert('RGBA')).astype(np.float32), x, y)
 
+    def look(self, canvas, frac, dx=0, dy=0):
+        """eye line: slide iris + pupil sideways inside the drawing's own eye opening (in place).
+        frac -1 .. 1: the iris centre goes to the left .. right end of the room it has (0 = middle).
+        Only the inside of the opening changes; the outline and lashes stay as drawn."""
+        P = self.pad
+        for s, E in self.eyes.items():
+            X0, Y0 = E['org']; X0 += P + dx; Y0 += P + dy
+            eye = E['eye']; H, W = eye.shape
+            dst = canvas[Y0:Y0 + H, X0:X0 + W]
+            inner = cv2.erode(eye.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
+            rgb = dst[..., :3]; lum = _lum(rgb); sat = rgb.max(-1) - rgb.min(-1)
+            white = inner & (lum > 175) & (sat < 55)
+            iris = inner & ~white
+            if white.sum() < 10 or iris.sum() < 10: continue
+            xs = np.where(inner.any(0))[0]; ix = np.where(iris.any(0))[0]
+            iw = ix.max() - ix.min(); room = (xs.max() - xs.min()) - iw
+            cx_now = (ix.min() + ix.max()) / 2; cx_new = (xs.min() + xs.max()) / 2 + frac * room / 2
+            sh = int(round(cx_new - cx_now))
+            if sh == 0: continue
+            scl = np.median(rgb[white], 0)
+            src = dst.copy()
+            dst[..., :3][iris] = scl                                  # clear the old iris to plain white
+            M = np.float32([[1, 0, sh], [0, 1, 0]])
+            moved = cv2.warpAffine(src, M, (W, H), flags=cv2.INTER_LINEAR)
+            mi = cv2.warpAffine(iris.astype(np.float32), M, (W, H), flags=cv2.INTER_LINEAR)
+            a = (mi * inner)[..., None]
+            dst[..., :3] = dst[..., :3] * (1 - a) + moved[..., :3] * a
+        return canvas
+
     def draw(self, canvas, t=0.0, mouth='REST', dx=0, dy=0):
         """draw eyes at lid closure t (0 open .. 1 closed) and a mouth onto canvas (in place)"""
         P = self.pad
