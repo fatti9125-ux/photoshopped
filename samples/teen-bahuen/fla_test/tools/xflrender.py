@@ -157,7 +157,7 @@ class Doc:
         u = (lf - int(fr.get('index'))) / max(1, int(fr.get('duration', 1)))
         els = fr.find(f'{NS}elements')
         if els is None: return ''
-        nels = nxt.find(f'{NS}elements') if (fr.get('tweenType') == 'motion' and nxt is not None) else None
+        nels = nxt.find(f'{NS}elements') if (fr.get('tweenType') in ('motion', 'shape') and nxt is not None) else None
         out = []
         for k, e in enumerate(els):
             e2 = None
@@ -165,8 +165,9 @@ class Doc:
             out.append(self.element_svg(e, frame - int(fr.get('index')), depth, e2, u))
         return '\n'.join(o for o in out if o)
 
-    def timeline_svg(self, tl, frame, depth=0):
+    def timeline_svg(self, tl, frame, depth=0, name=''):
         out = []
+        base = name.split('/')[-1]
         layers = tl.findall(f'{NS}layers/{NS}DOMLayer')
         masks = {}
         for i, L in enumerate(layers):
@@ -183,6 +184,8 @@ class Doc:
             if L.get('visible') == 'false' and not getattr(self, 'hidden', False): continue
             body = self.layer_svg(tl, L, frame, depth)
             if not body: continue
+            sh = getattr(self, 'layer_shift', {}).get((base, L.get('name')))
+            if sh: body = f'<g transform="translate({sh[0]:.3f} {sh[1]:.3f})">{body}</g>'
             p = L.get('parentLayerIndex')
             if p is not None and int(p) in masks:
                 body = f'<g mask="url(#{masks[int(p)]})">{body}</g>'
@@ -191,7 +194,7 @@ class Doc:
 
     def element_svg(self, e, local_frame, depth, e2=None, u=0.0):
         t = tag(e)
-        if t == 'DOMShape': return self.shape_svg(e)
+        if t == 'DOMShape': return self.shape_svg(e, e2, u)
         if t == 'DOMGroup':
             mem = e.find(f'{NS}members')
             inner = '\n'.join(self.element_svg(m, local_frame, depth) for m in (mem if mem is not None else []))
@@ -207,15 +210,19 @@ class Doc:
                 else: f = (first + local_frame) % n
             else:
                 f = (self.global_frame) % n
+            fo = getattr(self, 'force', {}).get(name.split('/')[-1])
+            if fo is not None: f = fo % n
+            if depth == 0 and getattr(self, 'mode', None) == 'base': return ''
             m = matrix_of(e)
             if e2 is not None:
                 m2 = matrix_of(e2); m = tuple(a + (b - a) * u for a, b in zip(m, m2))
-            inner = self.timeline_svg(tl, f, depth + 1)
+            inner = self.timeline_svg(tl, f, depth + 1, name)
             col = e.find(f'{NS}color/{NS}Color'); attr = ''
             if col is not None:
                 am = float(col.get('alphaMultiplier', 1)); attr = f' opacity="{am:.3f}"' if am < 1 else ''
             return f'<g transform="{mat_str(m)}"{attr}>{inner}</g>'
         if t == 'DOMBitmapInstance':
+            if depth == 0 and getattr(self, 'mode', None) == 'features': return ''
             uri, (w, h) = self.bitmap_uri(e.get('libraryItemName'))
             if self.white: return f'<g transform="{mat_str(matrix_of(e))}"><rect width="{w}" height="{h}" fill="#fff"/></g>'
             return f'<g transform="{mat_str(matrix_of(e))}"><image width="{w}" height="{h}" href="{uri}"/></g>'
@@ -245,7 +252,25 @@ class Doc:
             return '#888888', 1.0
         return '#000000', 1.0
 
-    def shape_svg(self, e):
+    def lerp_pieces(self, p1, p2, u):
+        if len(p1) != len(p2): return None
+        L = lambda a, b: (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+        def asq(start, seg):
+            if seg[0] == 'Q': return seg[1], seg[2]
+            return ((start[0] + seg[1][0]) / 2, (start[1] + seg[1][1]) / 2), seg[1]
+        out = []
+        for a, b in zip(p1, p2):
+            if len(a[1]) != len(b[1]): return None
+            segs = []; sa = a[0]; sb = b[0]
+            for x, y in zip(a[1], b[1]):
+                if x[0] == y[0] == 'L': segs.append(('L', L(x[1], y[1])))
+                else:
+                    cx, ex = asq(sa, x); cy, ey = asq(sb, y); segs.append(('Q', L(cx, cy), L(ex, ey)))
+                sa = x[-1]; sb = y[-1]
+            out.append([L(a[0], b[0]), segs])
+        return out
+
+    def shape_svg(self, e, e2=None, u=0.0):
         fills = {}; strokes = {}
         for fs in e.findall(f'{NS}fills/{NS}FillStyle'): fills[fs.get('index')] = self.paint(fs)
         for ss in e.findall(f'{NS}strokes/{NS}StrokeStyle'):
@@ -255,10 +280,16 @@ class Doc:
             if st.get('solidStyle') == 'hairline': w = max(w, 0.6)
             strokes[ss.get('index')] = (col, al, w, st.get('caps', 'round'), st.get('joints', 'round'))
         fp = {k: [] for k in fills}; sp = {k: [] for k in strokes}
-        for ed in e.findall(f'{NS}edges/{NS}Edge'):
+        eds2 = e2.findall(f'{NS}edges/{NS}Edge') if e2 is not None else None
+        eds1 = e.findall(f'{NS}edges/{NS}Edge')
+        if eds2 is not None and len(eds2) != len(eds1): eds2 = None
+        for k, ed in enumerate(eds1):
             s = ed.get('edges')
             if not s: continue
             pcs = parse_edges(s)
+            if eds2 is not None and u > 0 and eds2[k].get('edges'):
+                lp = self.lerp_pieces(pcs, parse_edges(eds2[k].get('edges')), u)
+                if lp is not None: pcs = lp
             f0, f1, st = ed.get('fillStyle0'), ed.get('fillStyle1'), ed.get('strokeStyle')
             for pc in pcs:
                 if f1 in fp: fp[f1].append(pc)
@@ -286,7 +317,7 @@ class Doc:
             tl = self.dom.find(f'{NS}timelines/{NS}DOMTimeline'); box = box or (0, 0, self.W, self.H)
         else:
             tl = self.symbol(what)
-        body = self.timeline_svg(tl, frame)
+        body = self.timeline_svg(tl, frame, 0, what)
         if box is None: box = (-2000, -2000, 4000, 4000)
         x, y, w, h = box
         return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} {y} {w} {h}" width="{w}" height="{h}">'
