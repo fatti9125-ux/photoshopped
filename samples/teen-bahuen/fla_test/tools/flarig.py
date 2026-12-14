@@ -13,7 +13,7 @@ FACES = '/tmp/claude-0/-home-user-photoshopped/a44d032e-bbd7-556a-9a3f-06a5c52ef
 
 class FlaHead:
     def __init__(self, sym, eyes, mouth, brows, iris='Layer_2', flip=False, scale=0.5):
-        self.D = X.Doc(FACES); self.D.hidden = True
+        self.D = X.Doc(FACES); self.D.hidden = True; self.cmap = {}
         self.sym = 'Duplicate Items Folder/' + sym
         self.eyes, self.mouth, self.brows, self.iris, self.flip, self.sc = eyes, mouth, brows, iris, flip, scale
         fl = self.flip; self.flip = False
@@ -26,6 +26,7 @@ class FlaHead:
     def _r(self, box, sc, force, shift, mode):
         D = self.D; D.force = force; D.layer_shift = shift; D.mode = mode
         s = D.svg(self.sym, 0, box)
+        for k, v in self.cmap.items(): s = s.replace(k, v).replace(k.lower(), v)
         im = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=s.encode(), scale=sc, unsafe=True))).convert('RGBA')
         D.force = {}; D.layer_shift = {}; D.mode = None
         if self.flip: im = im.transpose(Image.FLIP_LEFT_RIGHT)

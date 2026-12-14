@@ -18,7 +18,7 @@ FPS, OW, OH = 30, 1920, 1080
 BODY_FPS, BODY_LOOP = 24, 11                   # Body1.fla has no frameRate attribute -> Animate default 24 fps; hand loop = 11 frames
 FY = 3950                                      # floor line on plate 22
 H_STAND = 3000                                 # standing height (head to feet) in plate pixels
-RATIO = float(os.environ.get('RATIO', 3.5)); DROP = float(os.environ.get('DROP', 1.3)); HDX = float(os.environ.get('HDX', -0.55))
+RATIO = float(os.environ.get('RATIO', 3.5)); DROP = float(os.environ.get('DROP', 1.3)); HDX = float(os.environ.get('HDX', -0.8))
 
 # Drive Bahu 1 palette over the Body1 colours
 SARI, SARI_D, CARD, CARD_D, BORDER = '#990000', '#6B0000', '#9E6400', '#6A4300', '#E8A010'
@@ -26,10 +26,12 @@ CM = {'#949B65': CARD, '#5B6038': CARD_D, '#676E79': CARD,            # blouse +
       '#909953': BORDER,                                               # sari border
       '#616798': SARI, '#636996': SARI, '#64679A': SARI, '#464B77': SARI_D, '#260222': '#3A0000',
       '#FF8B63': SARI, '#262825': SARI, '#4B504A': SARI, '#8F9764': SARI,   # Body1 patch/stitch groups -> plain sari
-      '#CC7D3C': SARI}
+      '#CC7D3C': SARI,
+      '#F5AD76': '#F5BC8B', '#F5B084': '#F6BF92', '#F2B086': '#F3BF94'}                                              # body skin = the FLA face's jaw/neck skin
 
 HEAD = FlaHead('Symbol 1 copy 3', eyes=['3-4th_R', '3-4th_Lii copy'], mouth='Symbol 2iii copy',
                brows=['SymbR', 'Symboltttt 4 copy 2'], flip=False, scale=0.8)
+HEAD.cmap = {'#B8703B': '#F0B48A'}                                   # eyelid in this face's skin tone (FLA lid is darker brown)
 BS = Body1('Symbol 3', CM, scale=2.5, nloop=BODY_LOOP)
 BT = Body1('Symbol 32', CM, scale=2.5, nloop=BODY_LOOP)
 DS = Dressed(BS, HEAD, ratio=RATIO, drop=DROP, dx=HDX)

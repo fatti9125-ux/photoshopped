@@ -2,7 +2,7 @@
 plus a Faces.fla head (FlaHead) seated on its neck."""
 import io, re, functools
 import numpy as np, cairosvg
-from PIL import Image
+from PIL import Image, ImageFilter
 import xflrender as X
 from flarig import skin_mask
 
@@ -63,5 +63,12 @@ class Dressed:
         lay = Image.new('RGBA', can.size, (0, 0, 0, 0)); lay.paste(h, (int(round(P + self.ox)), int(round(P + self.oy))), h)
         if abs(tilt) > 1e-3:
             lay = lay.rotate(-tilt, resample=Image.BICUBIC, center=(P + self.pivot[0], P + self.pivot[1]))
+        # soft jaw shadow on the neck so the head sits on it (only where the body is)
+        sh_a = lay.getchannel('A')
+        off = Image.new('L', can.size, 0); off.paste(sh_a, (int(0.04 * self.pad), int(0.035 * self.pad)))
+        off = off.filter(ImageFilter.GaussianBlur(0.02 * self.pad))
+        off = Image.fromarray((np.array(off, dtype=np.float32) * (np.array(can.getchannel('A'), dtype=np.float32) / 255) * 0.30).astype(np.uint8))
+        shade = Image.new('RGBA', can.size, (150, 70, 30, 0)); shade.putalpha(off)
+        can.alpha_composite(shade)
         can.alpha_composite(lay)
         return can, (P, P)
