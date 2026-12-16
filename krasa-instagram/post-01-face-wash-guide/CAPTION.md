@@ -1,34 +1,42 @@
-# Post 1: Kaunsa face wash aap ke liye hai? (carousel, 6 slides)
+# Post 1: Best face wash for your skin type (carousel, 6 slides)
 
 **Upload:** `slide-01.jpg` → `slide-06.jpg` in order, as one carousel post (4:5 portrait, 1080×1350).
 **Best time:** 9–11 pm PKT.
+**Location tag:** Pakistan (or your city: Lahore / Karachi / Islamabad)
+
+## Why this caption is written like this (Instagram SEO)
+- Instagram search reads the **caption text, the alt text and the words on the slides**, not only hashtags. Google can also index public posts from professional accounts.
+- So the first line holds the main search phrase ("best face wash for oily skin in Pakistan"), and the body names every product with its skin concern, in English **and** Roman Urdu. That's how people in Pakistan actually search.
+- Only 5 focused hashtags. Instagram now recommends 3–5 relevant tags over 30 random ones.
 
 ## Caption (copy everything between the lines)
 
 ---
-Best face wash for oily, dry ya dull skin? Ye guide save kar lein 📌
+Best face wash for oily, dry & dull skin in Pakistan 🧴 Apni skin type ke hisaab se sahi face wash chunein. Ye guide save kar lein 📌
 
 Har skin ki zarurat alag hai, isliye har face wash bhi alag 👇
 
-🟣 Oily & acne-prone → Jasny · Multani Mitti · Charcoal
-🔵 Dry & dehydrated → Ozvena · Kvest
-🟠 Dull skin & dark spots → Rumenec · Pearlet · Koffee
-🔴 Acne marks → Cervena | Daily glow → Honey & Rice
+🟣 Oily skin & acne-prone skin → Jasny Clear Skin Face Wash · Multani Mitti Face Wash · Charcoal Face Wash
+🔵 Dry skin & dehydrated skin → Ozvena Face Wash · Kvest Face Wash
+🟠 Dull skin & uneven tone → Rumenec Vitamin C Face Wash · Pearlet Face Cleanser · Koffee Face Wash
+🔴 Acne marks → Cervena Face Wash
+✨ Daily glow → Honey & Rice Face Wash
 
-Apni skin type comment karein (OILY / DRY / DULL / MARKS) aur hum aap ko perfect face wash batayenge 💬
+Oily skin ke liye face wash, dry skin ke liye face wash, ya glowing skin ke liye. Comment mein apni skin type likhein (OILY / DRY / DULL / MARKS) aur hum aap ko perfect match batayenge 💬
 
-🛍 krasa.pk · Cash on Delivery all over Pakistan 🇵🇰
+🛍 Shop: krasa.pk (link in bio)
+🚚 Cash on Delivery all over Pakistan 🇵🇰
 
-#krasa #beautybykrasa #skincarepakistan #facewash #skincareroutine
+#facewash #skincarepakistan #oilyskin #dryskin #krasa
 ---
 
 ## First comment (post it yourself right after publishing)
 
 > Kaunsa face wash use karti hain abhi? Neeche batayein 👇 Link in bio 💗
 
-## Alt text (Instagram → Advanced settings → Accessibility)
+## Alt text (Instagram → Advanced settings → Accessibility → Write alt text)
 
-> KRASA skin type guide: which face wash suits oily, dry, dull or acne-marked skin, with product photos of Jasny, Multani Mitti, Charcoal, Ozvena, Kvest, Rumenec, Pearlet, Koffee, Cervena and Honey & Rice face washes.
+> Guide to the best KRASA face wash for each skin type in Pakistan: Jasny, Multani Mitti and Charcoal face wash for oily and acne-prone skin; Ozvena and Kvest face wash for dry skin; Rumenec Vitamin C, Pearlet and Koffee face wash for dull skin; Cervena face wash for acne marks; Honey & Rice face wash for daily glow.
 
 ## After posting
 

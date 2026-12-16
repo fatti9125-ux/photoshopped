@@ -1,32 +1,48 @@
-# Reel 01 — KRASA Christmas Tree 🎄
+# Reel 01: KRASA Christmas Tree 🎄
 
-**File:** `reel-01-christmas-tree.mp4` — 1080×1920, 30 fps, 9.7 s, H.264 (made fully from product cut-outs, no filming)
-**Cover:** `cover.jpg` (final frame) — pick it with "Edit cover → Add from camera roll"
-**Post by:** 20–23 December
+**File:** `reel-01-christmas-tree.mp4`. 1080×1920, 30 fps, 9.6 s, H.264 + AAC 48 kHz. Made entirely from product cut-outs, no filming.
+**Music:** Jingle Bells (public domain, 1857), arranged and rendered for this Reel. Each product lands on a beat and the flash hits on the downbeat. It's safe to post with the built-in audio.
+Prefer a trending sound instead? Add it in Instagram and lower "Original audio" to 0.
+**Cover:** `cover.jpg` (final frame). Pick it with "Edit cover → Add from camera roll".
+**Post by:** 20–23 December, 8–10 pm PKT.
+**Location tag:** Pakistan
+**Topics (Reel → More options → Add topics):** Skincare · Christmas · Gift ideas
 
-## Audio
-The file has a silent track. In Instagram, tap **Add audio** and choose a trending Christmas sound
-(search "jingle bells", "christmas" or "all I want for christmas"). Choose a sound that shows the ↗ trending arrow.
-Start the sound so the beat lands at **~6.8 s**, when the flash happens.
+## Why this caption is written like this (Instagram SEO)
+- The first line has the search phrases people use in December: "skincare gift ideas", "Christmas gift Pakistan".
+- Each product is named with what it is (for example "Dewy Snail Mucin + Collagen Serum"), so searches for that product or ingredient can surface the Reel.
+- The on-screen text ("KRASA Christmas tree", "krasa.pk") is also read by Instagram.
 
-## Caption
-```
-POV: just a girl and her KRASA Christmas tree 🎄🎀
+## Caption (copy everything between the lines)
 
-22 products, 1 tree — kaunsa aap ka favourite hai? Comment mein batayein 👇
+---
+Skincare Christmas tree 🎄 Best skincare gift ideas in Pakistan, all from KRASA 🎁
 
-Christmas gift dhoondh rahe hain? Bundles dekhein krasa.pk pe 🎁
-🛍 krasa.pk · Cash on Delivery all over Pakistan 🇵🇰
+POV: just a girl and her KRASA Christmas tree 🎀 22 products, 1 tree. Kaunsa aap ka favourite hai? Comment mein batayein 👇
 
-#krasa #beautybykrasa #skincarepakistan #christmas #christmastree #skincare #pakistaniskincare #selfcare #skincareroutine #giftideas
-```
+Tree mein kya kya hai:
+✨ Serums: Dewy Snail Mucin + Collagen Serum · Rumenec 15% Vitamin C Serum · Jasny Clear Skin Serum · Hezka · Laska · Mireny · Pearlet Glow · All in One Serum
+🧴 Face washes: Ozvena · Kvest · Jasny · Multani Mitti · Charcoal · Koffee · Rumenec Vitamin C · Pearlet Cleanser
+🌿 Scrubs: Ozvena · Rumenec · Honey & Rice
+☀️ Sunscreens: Sunscreen SPF 50+ with Hyaluronic Acid · Watermelon Tinted Sunscreen
+🌹 Trunk: Rose Glow Hydration Gel
+
+Christmas gift dhoondh rahe hain? Skincare bundles aur gift sets dekhein 🎁
+🛍 krasa.pk (link in bio)
+🚚 Cash on Delivery all over Pakistan 🇵🇰
+
+#skincarepakistan #christmasgiftideas #skincaregift #pakistaniskincare #krasa
+---
 
 ## First comment (pin it)
-```
-Tree ke top pe kaun sa product hai? Pehla sahi jawab dene wale ko shoutout 🌟
-```
 
-## Tips
+> Tree ke top pe kaun sa product hai? Pehla sahi jawab dene wale ko shoutout 🌟
+
+## Alt text (Advanced settings → Accessibility)
+
+> 22 KRASA skincare products (serums, face washes, scrubs and sunscreens) appear one by one and stack into a Christmas tree on a pink background. Rose Glow Hydration Gel is the trunk and a gold star sits on top. Ends with "Merry Christmas from KRASA, krasa.pk, COD all over Pakistan".
+
+## After posting
 - Share to Story with a "Which one is your fav?" poll sticker.
 - Turn on "Also share to Facebook".
-- Add the product tags (Shop) if Instagram Shopping is connected.
+- Reply to every comment in the first hour.
