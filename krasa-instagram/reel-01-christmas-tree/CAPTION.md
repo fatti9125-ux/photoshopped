@@ -29,7 +29,7 @@ Tree mein kya kya hai:
 ☀️ Sunscreens: Sunscreen SPF 50+ with Hyaluronic Acid · Watermelon Tinted Sunscreen
 🌹 Trunk: Rose Glow Hydration Gel
 
-Christmas gift dhoondh rahe hain? Skincare bundles aur gift sets dekhein 🎁
+Gift dhoondh rahe hain? Comment GIFT aur hum bundles ka link DM kar denge 🎁
 🛍 krasa.pk (link in bio)
 🚚 Cash on Delivery all over Pakistan 🇵🇰
 

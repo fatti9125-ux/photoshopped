@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 if [ ! -f .env ]; then
   domain="${1:-}"
   if [ -z "$domain" ]; then
-    read -rp "Domain for Postiz (e.g. postiz.krasa.in): " domain
+    read -rp "Domain for Postiz (e.g. postiz.krasa.pk): " domain
   fi
   rand() { openssl rand -hex "$1"; }
   sed -e "s|^POSTIZ_DOMAIN=.*|POSTIZ_DOMAIN=${domain}|" \

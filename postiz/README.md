@@ -26,7 +26,7 @@ Instagram sends logins back to that address.
 
 - **VPS:** about **2 vCPU / 4 GB RAM / 40 GB disk**, Ubuntu 24.04. Hetzner CX22, DigitalOcean,
   Contabo and AWS Lightsail all work (roughly US$5–24/month).
-- **Domain:** a subdomain such as `postiz.krasa.in`. In your DNS, add an **A record** that
+- **Domain:** a subdomain such as `postiz.krasa.pk`. In your DNS, add an **A record** that
   points to the server's IP address.
 - **Docker:**
 
@@ -41,10 +41,10 @@ git clone https://github.com/fatti9125-ux/photoshopped.git
 ```
 
 ```bash
-cd photoshopped/postiz && ./setup.sh postiz.krasa.in
+cd photoshopped/postiz && ./setup.sh postiz.krasa.pk
 ```
 
-Open `https://postiz.krasa.in` and **register your account**. The first account becomes the
+Open `https://postiz.krasa.pk` and **register your account**. The first account becomes the
 admin. Then set `DISABLE_REGISTRATION=true` in `.env` so nobody else can sign up, and restart:
 
 ```bash
@@ -66,7 +66,7 @@ docker compose up -d
    app ID shown at the top of the page.
 3. In the same place, open step **"Set up Instagram business login" → Business login settings**.
    Add this **OAuth redirect URI**:
-   `https://postiz.krasa.in/integrations/social/instagram-standalone`
+   `https://postiz.krasa.pk/integrations/social/instagram-standalone`
 4. Go to **App roles → Roles → Add people → Instagram Tester**, and enter `beautybykrasa`.
    Then accept the invite in the Instagram app under Settings →
    *Website permissions → Apps and websites → Tester invites*. If you only use Postiz for your
@@ -88,8 +88,8 @@ docker compose up -d
 
 Use this if you also want to post to the Krasa Facebook Page. Create a Business app with
 **Facebook Login for Business**. Add the redirect URIs
-`https://postiz.krasa.in/integrations/social/instagram` and
-`https://postiz.krasa.in/integrations/social/facebook`, then put `FACEBOOK_APP_ID` and
+`https://postiz.krasa.pk/integrations/social/instagram` and
+`https://postiz.krasa.pk/integrations/social/facebook`, then put `FACEBOOK_APP_ID` and
 `FACEBOOK_APP_SECRET` in `.env`. In Postiz, choose **Instagram (Facebook Business)**.
 
 ### Optional: auto-reply to comments and DMs (Automations)
@@ -100,7 +100,7 @@ Use this if you also want to post to the Krasa Facebook Page. Create a Business 
    docker compose up -d
    ```
 2. In the Meta app, go to **Instagram → Webhooks**. Set the callback URL to
-   `https://postiz.krasa.in/api/public/automations/instagram`, use the same verify token,
+   `https://postiz.krasa.pk/api/public/automations/instagram`, use the same verify token,
    and subscribe to `comments` and `messages`.
 3. Reconnect the Instagram channel in Postiz so it asks for the messaging permission. You can
    now set rules like "comment **LINK** → send a DM with the link". This is a proven way to
