@@ -1,4 +1,4 @@
-# Postiz for the Krasa Instagram page
+# Postiz for @beautybykrasa on Instagram
 
 [Postiz](https://github.com/gitroomhq/postiz-app) is an open-source social media scheduler
 (AGPL-3.0). With it you can plan Krasa's posts on a calendar and auto-publish
@@ -66,8 +66,8 @@ docker compose up -d
 3. In the same place, open step **"Set up Instagram business login" → Business login settings**.
    Add this **OAuth redirect URI**:
    `https://postiz.krasa.in/integrations/social/instagram-standalone`
-4. Go to **App roles → Roles → Add people → Instagram Tester**, and enter `@krasa`
-   (use Krasa's real handle). Then accept the invite in the Instagram app under Settings →
+4. Go to **App roles → Roles → Add people → Instagram Tester**, and enter `beautybykrasa`.
+   Then accept the invite in the Instagram app under Settings →
    *Website permissions → Apps and websites → Tester invites*. If you only use Postiz for your
    own accounts, the app can stay in **Development mode**, and you don't need App Review.
 5. Put the ID and secret into `.env`:
