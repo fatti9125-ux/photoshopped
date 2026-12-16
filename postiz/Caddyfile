@@ -1,0 +1,5 @@
+# Caddy gets a free HTTPS certificate for your domain automatically.
+# Instagram will only send logins back to an https:// address.
+{$POSTIZ_DOMAIN} {
+	reverse_proxy postiz:5000
+}
