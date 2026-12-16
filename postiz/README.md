@@ -14,7 +14,8 @@ This folder is a ready-to-deploy setup, based on the official `docker-compose.ya
 | `.env.example` | Every setting you fill in. Real values go in `.env`, which git ignores |
 | `setup.sh` | Creates `.env` with strong random passwords and starts everything |
 | `Caddyfile` | HTTPS reverse proxy for your domain |
-| `GROWTH-PLAYBOOK.md` | How to use Postiz to grow the page |
+| `GROWTH-PLAYBOOK.md` | How to use Postiz to grow @beautybykrasa (skincare, Pakistan) |
+| `STORE-AUDIT.md` | Check of all 30 products on krasa.pk, with what to fix first |
 
 ---
 
