@@ -4,7 +4,7 @@
 **Music:** Jingle Bells (public domain, 1857), arranged and rendered for this Reel. Each product lands on a beat and the flash hits on the downbeat. It's safe to post with the built-in audio.
 Prefer a trending sound instead? Add it in Instagram and lower "Original audio" to 0.
 **Cover:** `cover.jpg` (final frame). Pick it with "Edit cover → Add from camera roll".
-**Post by:** 20–23 December, 8–10 pm PKT. The end card has no "Merry Christmas", so the Reel still works after the holidays.
+**Post on:** Sun 20 Dec, 8:45 pm PKT (see ../POSTING-SCHEDULE.md). The end card has no "Merry Christmas", so the Reel still works after the holidays.
 **Location tag:** Pakistan
 **Topics (Reel → More options → Add topics):** Skincare · Christmas · Gift ideas
 

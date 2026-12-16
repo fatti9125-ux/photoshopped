@@ -1,7 +1,7 @@
 # Post 1: Best face wash for your skin type (carousel, 6 slides)
 
 **Upload:** `slide-01.jpg` → `slide-06.jpg` in order, as one carousel post (4:5 portrait, 1080×1350).
-**Best time:** 9–11 pm PKT.
+**Post on:** Thu 17 Dec, 9:30 pm PKT (see ../POSTING-SCHEDULE.md).
 **Location tag:** Pakistan (or your city: Lahore / Karachi / Islamabad)
 
 ## Why this caption is written like this (Instagram SEO)
