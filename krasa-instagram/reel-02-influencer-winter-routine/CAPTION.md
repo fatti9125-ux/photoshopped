@@ -9,11 +9,11 @@
 | Change | Why |
 |---|---|
 | 2:05 → 66 s; repeats, long pauses and the mid-video "order karein" removed; pace +12% | Most viewers leave in the first seconds of a long video. Shorter = more people reach the products and the CTA |
-| Hook card "Sardiyon mein skin dry & dull? 🥶" over her opening question | Names the viewer's own problem in the first second |
-| Roman Urdu subtitles, product names in pink | Most Reels are watched **muted**. Pink names stick in memory |
-| STEP 1–5 cards with product name + key ingredient | Viewers know exactly **what to buy**, in order |
+| Hook card "Dry, dull winter skin? 🥶 · My 5-step KRASA routine" over her opening question | Names the viewer's own problem in the first second |
+| **Skin-concern badges** pop up on the right the moment she names a concern (WINTER DRYNESS, ACNE, DARK SPOTS, ROUGH TEXTURE, LOSS OF FIRMNESS, DRY & DAMAGED SKIN, SUN PROTECTION…), each with a real photo | Viewers instantly see *"that's my problem too"*. Works even on mute |
+| STEP 1–5 cards in English: product + what it's for ("Hezka Peptide Serum · for Firmness & Skin Repair") | Viewers know exactly **what to buy for which concern** |
 | Zoom cut on every edit | Hides jump cuts and keeps the eye moving |
-| End card: all 5 products + krasa.pk + COD + "Comment LINK" | One clear next step. "LINK" triggers the ORDER auto-DM (`../COMMENT-AUTOMATIONS.md`) |
+| End card: all 5 products with their concerns + krasa.pk + COD + "Comment LINK" | One clear next step. "LINK" triggers the ORDER auto-DM (`../COMMENT-AUTOMATIONS.md`) |
 
 ## Before posting (important)
 1. **Permission:** make sure the influencer agreed to KRASA reposting and editing her video. This is usually part of the collab deal; get it in writing (a WhatsApp message is enough).
@@ -51,3 +51,9 @@ Products ke links chahiye? Comment LINK 💌
 - Ask her to share the Reel to **her Story** with a link sticker to krasa.pk.
 - Reply to every comment in the first hour. People who comment DRY / DULL / LINK get the auto-DM.
 - Ask her for 2–3 more raw clips (cheek close-ups applying each product). I can cut them into short single-product Reels for the coming weeks.
+
+## Photo credits (badges)
+Badge photos are from Pexels (free for commercial use; no credit required). Each is cropped tightly to skin, so nobody in them is identifiable.
+12754952 (winter dryness), 4672662 (dull skin), 8589763 (acne / pimples), 6568231 (dark spots), 7479507 (acne marks),
+7479568 (rough texture), 16215701 (firmness), 18688854 (skin repair), 7479574 (dry & damaged), 3762185 (hydrated glow),
+8157161 (sun protection), 28112145 (all skin types). Photo page: `https://www.pexels.com/photo/<id>/`
