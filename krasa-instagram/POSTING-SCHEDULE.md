@@ -36,7 +36,7 @@ All times are **Pakistan Standard Time (UTC+5)**. When you schedule in Postiz, M
 | 17 Dec | Thu | 9:30 pm | Post 1: Face wash guide (carousel) | ✅ Ready, `post-01-face-wash-guide/` |
 | 20 Dec | Sun | 8:45 pm | Reel 01: "Just ONE face wash" tree | ✅ Ready, `reel-01-christmas-tree/` |
 | 22 Dec | Tue | 9:30 pm | Post 2: Winter AM/PM routine with Ozvena (carousel) | ⏳ To make |
-| 25 Dec | Fri | 8:45 pm | Reel 02 (Quaid-e-Azam Day / Christmas holiday, people at home) | ⏳ To make |
+| 25 Dec | Fri | 8:45 pm | Reel 02: Influencer winter glow routine (Collab) | ✅ Ready, `reel-02-influencer-winter-routine/` |
 | 27 Dec | Sun | 8:45 pm | Reel 03 | ⏳ To make |
 | 29 Dec | Tue | 9:30 pm | Post 3: Winter skincare mistakes, Don't / Do (carousel) | ⏳ To make |
 | 31 Dec | Thu | none | No feed post. Story at 4 pm: "2027 skin goals?" question box | |
