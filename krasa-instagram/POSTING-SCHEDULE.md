@@ -37,7 +37,7 @@ All times are **Pakistan Standard Time (UTC+5)**. When you schedule in Postiz, M
 | 20 Dec | Sun | 8:45 pm | Reel 01: "Just ONE face wash" tree | ✅ Ready, `reel-01-christmas-tree/` |
 | 22 Dec | Tue | 9:30 pm | Post 2: Winter AM/PM routine with Ozvena (carousel) | ⏳ To make |
 | 25 Dec | Fri | 8:45 pm | Reel 02: Influencer winter glow routine (Collab) | ✅ Ready, `reel-02-influencer-winter-routine/` |
-| 27 Dec | Sun | 8:45 pm | Reel 03 | ⏳ To make |
+| 27 Dec | Sun | 8:45 pm | Reel 03: Mireny cinematic, anti-aging night ritual | ✅ Ready, `reel-03-mireny-cinematic/` |
 | 29 Dec | Tue | 9:30 pm | Post 3: Winter skincare mistakes, Don't / Do (carousel) | ⏳ To make |
 | 31 Dec | Thu | none | No feed post. Story at 4 pm: "2027 skin goals?" question box | |
 | 2 Jan | Sat | 9:30 pm | Post 4: Sunscreen myths in winter (chat-style carousel) | ⏳ To make |
