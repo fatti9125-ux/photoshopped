@@ -4,7 +4,7 @@
 
 **How it was made (no filming):** a new KRASA campaign, shot for shot in the reference reel's style.
 - **The model is AI-generated.** She is a young Pakistani woman in a modest maroon kameez with gold jhumkas. I generated her with Realistic Vision (Stable Diffusion) on this machine, using the reference reel's poses as layout guides. She is not a real person and not a copy of the reference model.
-- **The bottle in every shot is your real Mireny bottle**, cut from your product photo and upscaled 4×. The label is 100% accurate. Her fingers stay in front of the glass so the bottle looks held.
+- **The bottle in every shot is your real Mireny bottle**, cut from your product photo and upscaled 4×. The label is 100% accurate. It is true to size (a 30 ml dropper is about half her face height), and each hand was regenerated so her fingers really pinch and hold it.
 - The podium with the pink circle light, the glass helix, the mirror box, the pastel pedestal with babchi seeds (bakuchiol's source) and the dew shot were built as 3D-style sets around the real bottle.
 - Finished with camera moves, gold dust, bloom, film grain and flash or zoom-blur cuts.
 
