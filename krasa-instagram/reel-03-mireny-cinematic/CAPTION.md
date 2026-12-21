@@ -1,4 +1,4 @@
-# Reel 03: Mireny cinematic campaign, "Pakistani skincare deserves a luxury campaign too" ✨
+# Reel 03: Mireny cinematic campaign, "Age is just a number. Fine lines are optional." ✨
 
 **File:** `reel-03-mireny-cinematic.mp4`. 1080×1920, 30 fps, 16 s, H.264 + AAC 48 kHz.
 
@@ -23,7 +23,7 @@
 ## Shot list (16 s, same order as the reference reel)
 | Time | Shot | On-screen text |
 |---|---|---|
-| 0.0–2.5 s | POV: a hand with gold bangles holds Mireny up in a store aisle | *Pakistani skincare deserves a luxury campaign too* |
+| 0.0–2.5 s | POV: a hand with gold bangles holds Mireny up in a store aisle | *Age is just a number. Fine lines are optional.* |
 | 2.5–3.5 s | 💥 Flash · model holds the bottle at her shoulder | |
 | 3.5–4.5 s | Bottle on a dark podium in rippling water, giant pink circle light | |
 | 4.5–5.25 s | Model in an embroidered maroon kameez, bottle in hand | |
@@ -37,15 +37,15 @@
 
 ## Why this caption is written like this (Instagram SEO)
 - The first line holds the search phrases people type: "anti-aging serum Pakistan", "retinol serum", "bakuchiol".
-- Instagram also reads on-screen text: "Pakistani skincare", "Mireny Serum", "Bakuchiol + Retinol" and "krasa.pk".
-- The hook copies the "creating luxury campaigns for brands" trend format that the reference reel uses.
+- Instagram also reads on-screen text: "fine lines", "Mireny Serum", "Bakuchiol + Retinol" and "krasa.pk".
+- The hook is a playful anti-aging line that stops the scroll, then the reel answers it with the serum.
 - "Comment MIRENY" gives Instagram a comment signal and starts a DM with the link.
 - The caption includes safe-use notes for retinol (night use, SPF, patch test, pregnancy). They protect customers and build trust.
 
 ## Caption (copy everything between the lines)
 
 ---
-Pakistani skincare deserves a luxury campaign too ✨ Anti-aging serum Pakistan: KRASA Mireny, Bakuchiol + Retinol serum for fine lines & firmness 🌙
+Age is just a number. Fine lines are optional ✨ Anti-aging serum Pakistan: KRASA Mireny, Bakuchiol + Retinol serum for fine lines & firmness 🌙
 
 Your anti-aging night ritual: 3 drops, clean skin, lights off. Subah uthein softer, smoother-looking skin ke saath 🤍
 
@@ -88,7 +88,7 @@ The price is shown on the product page (Rs 1,480 on 18 Dec, down from Rs 1,850).
 
 ## Alt text (Advanced settings → Accessibility)
 
-> A luxury campaign for KRASA Mireny Serum, a dropper bottle with a berry label. A hand with gold bangles holds it in a store aisle under the text "Pakistani skincare deserves a luxury campaign too". A young Pakistani woman with long black hair, in a maroon kameez, holds the bottle at her shoulder. The bottle stands on a podium in water in front of a pink circle of light, inside glass helix ribbons, in a mirrored box, on a pastel pedestal with seeds, and covered in dew. Close-up: the bottle covers half her face. It ends with "MIRENY SERUM, Shop at krasa.pk, Cash on Delivery".
+> A luxury campaign for KRASA Mireny Serum, a dropper bottle with a berry label. A hand with gold bangles holds it in a store aisle under the text "Age is just a number. Fine lines are optional.". A young Pakistani woman with long black hair, in a maroon kameez, holds the bottle at her shoulder. The bottle stands on a podium in water in front of a pink circle of light, inside glass helix ribbons, in a mirrored box, on a pastel pedestal with seeds, and covered in dew. Close-up: the bottle covers half her face. It ends with "MIRENY SERUM, Shop at krasa.pk, Cash on Delivery".
 
 ## After posting
 - Share it to your Story with a slider sticker: "How much do you care about fine lines? 🌙".
