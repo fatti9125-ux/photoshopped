@@ -80,24 +80,24 @@ Din mein 2 baar use karein, aur subah sunscreen zaroor lagayein ☀️
 **Keywords:** `dry, dry skin, rukhi, khushk, dehydrated, flaky, tight skin`
 
 **Public replies:**
-1. `Dry skin ke liye hydration picks aap ke DM mein hain 💙 Check karein!`
-2. `DM check karein 💌 Winter dry skin ka pura routine bhej diya hai ✨`
-3. `Aap ki dry skin ke liye favourites DM mein bhej diye hain 💙`
+1. `Your dry skin hydration picks are in your DMs 💙 Check them out!`
+2. `Check your DMs 💌 We've sent you the full winter routine for dry skin ✨`
+3. `We've sent our dry skin favourites to your DMs 💙`
 
 **DM:**
 ```
-Hi! 💙 Dry skin ke liye KRASA winter routine:
+Hi! 💙 Here's your KRASA winter routine for dry skin:
 
-☀️ SUBAH
-1. Ozvena Face Wash (lukewarm paani se)
+☀️ MORNING
+1. Ozvena Face Wash (with lukewarm water)
 https://krasa.pk/products/ozvena-facewash
-2. Dewy Serum, damp skin par
+2. Dewy Serum, on damp skin
 https://krasa.pk/products/krasa-dewy-face-serum
 3. Sunscreen with Hyaluronic Acid SPF 50+
 https://krasa.pk/products/krasa-sunscreen-with-hyaluronic-acid
 
-🌙 RAAT
-Ozvena Face Wash → Dewy Serum → Rose Glow Hydration Gel (raat ko best, damp skin par)
+🌙 NIGHT
+Ozvena Face Wash → Dewy Serum → Rose Glow Hydration Gel (best at night, on damp skin)
 https://krasa.pk/products/krasa-rose-glow-hydration-gel
 
 🎁 Ozvena Hydration Bundle (face wash + scrub + SPF 50+ sunscreen with hyaluronic acid)
