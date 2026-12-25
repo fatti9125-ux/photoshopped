@@ -270,6 +270,32 @@ CAST = {
         ear=(-0.42, 0.04), hair='bob', hair_c='#2c1d1f', stache=None, bindi=True,
         body='sari', shirt='#e0a632', shirt_d='#bd861d', border='#8c2333', blouse='#8c2333', blouse_d='#6b1a27',
         shoulder=1.10, hips=1.50),
+    # ---- host-format cast (kids are the big-head caricature level) ----
+    # Golu (host): round chubby head, orange-tan skin, black hair with three spikes, gap-tooth grin; teal tee with a yellow pocket
+    'golu': Spec(
+        name='Golu', h=520, skin='#f0a76c', skin_d='#d88b52', lid='#e89a5e',
+        head=[(-0.48, -0.06), (-0.42, -0.38), (-0.14, -0.54), (0.20, -0.52), (0.42, -0.36), (0.48, -0.04), (0.48, 0.24), (0.32, 0.46), (0.02, 0.54), (-0.30, 0.48), (-0.48, 0.24)],
+        eyes=[(0.06, -0.12, 0.19, 0.22), (0.37, -0.13, 0.17, 0.21)],
+        nose=[(0.40, 0.04), (0.50, 0.02), (0.56, 0.10), (0.50, 0.17), (0.40, 0.16)], mouth=(0.24, 0.32), mu=0.26,
+        ear=(-0.44, 0.04), hair='spikes', hair_c='#1f1a1e', stache=None,
+        body='kid', shirt='#2f9c94', shirt_d='#23786f', pocket='#f2c33c', shoulder=0.95),
+    # Pappu (hostel kid): long pear head, pale pink skin, tiny side-parted hair, big ears; striped pyjama shirt
+    'pappu': Spec(
+        name='Pappu', h=440, skin='#f6c0b0', skin_d='#e09e8d', lid='#eeb0a0',
+        head=[(-0.40, -0.14), (-0.34, -0.44), (-0.08, -0.58), (0.20, -0.54), (0.38, -0.36), (0.42, -0.04), (0.48, 0.26), (0.34, 0.50), (0.02, 0.58), (-0.30, 0.50), (-0.44, 0.24)],
+        eyes=[(0.04, -0.16, 0.18, 0.21), (0.34, -0.17, 0.16, 0.20)],
+        nose=[(0.38, 0.00), (0.50, 0.00), (0.56, 0.10), (0.48, 0.17), (0.38, 0.15)], mouth=(0.22, 0.36), mu=0.25,
+        ear=(-0.40, 0.04), hair='tuft', hair_c='#2b1f22', stache=None,
+        body='kid', shirt='#e9eef5', shirt_d='#c9d1dd', stripes='#6a86c4', shoulder=0.92),
+    # Warden: big bald brown head, thick handlebar moustache, white vest
+    'warden': Spec(
+        name='Warden', h=430, skin='#b9784e', skin_d='#9a5f3a', lid='#ad6d45',
+        head=[(-0.50, -0.04), (-0.44, -0.38), (-0.14, -0.54), (0.20, -0.54), (0.44, -0.36), (0.52, -0.02), (0.54, 0.28), (0.36, 0.52), (0.02, 0.60), (-0.32, 0.52), (-0.50, 0.28)],
+        eyes=[(0.08, -0.16, 0.17, 0.19), (0.38, -0.17, 0.15, 0.18)],
+        nose=[(0.42, -0.02), (0.60, -0.02), (0.70, 0.10), (0.62, 0.22), (0.46, 0.21), (0.40, 0.12)], mouth=(0.28, 0.36), mu=0.26,
+        ear=(-0.46, 0.04), hair='bald', hair_c='#1c1517', stache='bushy', stubble=True,
+        body='vest', shirt='#f4f1e8', shirt_d='#d3cdbd', collar='#f4f1e8', collar2='#d3cdbd', sleeve=None, towel=None, towel2=None,
+        shoulder=1.35, belly=1.30),
 }
 
 
@@ -309,6 +335,15 @@ def hair_front(c, h, hx, hy):
         P = [(-0.40, 0.00), (-0.38, -0.42), (-0.10, -0.64), (0.26, -0.60), (0.42, -0.40), (0.40, -0.26), (0.20, -0.40), (0.02, -0.44), (-0.10, -0.40), (-0.24, -0.28), (-0.28, -0.04)]
         out = shape(cr_path(sc(P, h, hx, hy), k=0.8), c.hair_c, lw)
         out += line(cr_path(sc([(-0.06, -0.62), (0.00, -0.48)], h, hx, hy), closed=False), lw * 0.8, '#5a4448')
+        return out
+    if s == 'spikes':    # black cap with three spikes on top
+        P = [(-0.48, -0.02), (-0.46, -0.38), (-0.30, -0.52), (-0.24, -0.74), (-0.08, -0.56), (0.04, -0.80), (0.14, -0.56), (0.32, -0.70), (0.34, -0.48), (0.46, -0.32),
+             (0.30, -0.30), (0.14, -0.36), (-0.02, -0.30), (-0.18, -0.34), (-0.30, -0.20), (-0.36, 0.00)]
+        return shape(cr_path(sc(P, h, hx, hy), k=0.55), c.hair_c, lw)
+    if s == 'tuft':      # sparse flat hair + one strand
+        P = [(-0.40, -0.10), (-0.38, -0.42), (-0.12, -0.60), (0.16, -0.58), (0.34, -0.44), (0.20, -0.42), (0.02, -0.46), (-0.16, -0.40), (-0.28, -0.26), (-0.32, -0.08)]
+        out = shape(cr_path(sc(P, h, hx, hy), k=0.8), c.hair_c, lw)
+        out += line(cr_path(sc([(0.0, -0.58), (0.06, -0.72), (0.16, -0.70)], h, hx, hy), closed=False), lw * 1.3, c.hair_c)
         return out
     if s == 'bun':       # pulled back flat, sindoor parting
         P = [(-0.48, -0.02), (-0.44, -0.40), (-0.16, -0.58), (0.18, -0.56), (0.42, -0.40), (0.40, -0.30), (0.20, -0.40), (0.06, -0.42), (-0.10, -0.36), (-0.26, -0.24), (-0.34, -0.04)]
@@ -409,6 +444,46 @@ def body_svg(c, nx, ny, pose, uid):
     W = c.shoulder * h * 0.5
     out_b = ''; out_f = ''
     arms = pose.get('arms', [(100, 95, 'open'), (80, 85, 'open')])
+    if c.body == 'kid':
+        # small t-shirt box under the big head, short tube arms, stick legs (if pose['legs'])
+        T = [(-W * 0.40, -0.02 * h), (W * 0.40, -0.02 * h), (W * 0.50, 0.10 * h), (W * 0.54, 0.80 * h), (W * 0.50, 0.86 * h), (-W * 0.50, 0.86 * h), (-W * 0.54, 0.80 * h), (-W * 0.50, 0.10 * h)]
+        T = [(nx + x, ny + y) for x, y in T]
+        td = cr_path(T, k=0.35)
+        sh_far = (nx - W * 0.46, ny + 0.20 * h); sh_near = (nx + W * 0.47, ny + 0.21 * h)
+        L1, L2 = 0.28 * h, 0.26 * h
+        legs = pose.get('legs')
+        if legs:
+            for (lx, la) in ((-0.16, legs[0]), (0.16, legs[1])):
+                hp = (nx + lx * h, ny + 0.84 * h); r = math.radians(la)
+                ft = (hp[0] + 0.55 * h * math.cos(r), hp[1] + 0.55 * h * math.sin(r))
+                out_b += line(f'M{f(hp[0])},{f(hp[1])} L{f(ft[0])},{f(ft[1])}', 0.045 * h + 2 * lw, INK) + line(f'M{f(hp[0])},{f(hp[1])} L{f(ft[0])},{f(ft[1])}', 0.045 * h, c.skin)
+                out_b += f'<ellipse cx="{f(ft[0] + 0.05*h)}" cy="{f(ft[1])}" rx="{f(0.09*h)}" ry="{f(0.045*h)}" fill="#2b2b33" stroke="{INK}" stroke-width="{f(lwf)}"/>'
+            out_b += shape(cr_path([(nx - W * 0.52, ny + 0.70 * h), (nx + W * 0.52, ny + 0.70 * h), (nx + W * 0.50, ny + 1.02 * h), (nx + 0.02 * h, ny + 1.02 * h), (nx, ny + 0.92 * h), (nx - 0.02 * h, ny + 1.02 * h), (nx - W * 0.50, ny + 1.02 * h)], k=0.2), getattr(c, 'shorts', '#3b4a7a'), lw)
+        a1, a2, hk = arms[0]
+        el, wr, r2 = arm_points(sh_far, a1, a2, L1, L2)
+        out_b += limb([sh_far, el, wr], 0, [c.shirt, c.skin], lw, widths=[0.15 * h, 0.12 * h])
+        out_b += hand_svg(hk, wr[0], wr[1], r2, 0.19 * h, c.skin, lwf * 1.1, mirror=True)
+        out_b += shape(td, c.shirt)
+        cid = f'kc{uid}'
+        out_b += f'<clipPath id="{cid}"><path d="{td}"/></clipPath><g clip-path="url(#{cid})">'
+        if getattr(c, 'stripes', None):
+            for k in range(6):
+                yy = ny + (0.08 + k * 0.14) * h
+                out_b += f'<rect x="{f(nx - W)}" y="{f(yy)}" width="{f(2 * W)}" height="{f(0.06 * h)}" fill="{c.stripes}"/>'
+        out_b += shape(cr_path([(nx - W, ny), (nx - W * 0.20, ny + 0.2 * h), (nx - W * 0.30, ny + 1.0 * h), (nx - W, ny + 1.0 * h)], k=0.4), c.shirt_d, extra='opacity="0.75"')
+        if getattr(c, 'pocket', None):
+            out_b += shape(f'M{f(nx + W*0.12)},{f(ny + 0.26*h)} h{f(0.16*h)} v{f(0.16*h)} q{f(-0.08*h)},{f(0.04*h)} {f(-0.16*h)},0 Z', c.pocket, lwf)
+        out_b += '</g>' + shape(td, 'none', lw)
+        out_b += line(f'M{f(nx - 0.16*h)},{f(ny + 0.00*h)} Q{f(nx + 0.02*h)},{f(ny + 0.10*h)} {f(nx + 0.18*h)},{f(ny + 0.00*h)}', lwf)
+        a1, a2, hk = arms[1]
+        el, wr, r2 = arm_points(sh_near, a1, a2, L1, L2)
+        arm = limb([sh_near, el, wr], 0, [c.shirt, c.skin], lw, widths=[0.15 * h, 0.12 * h])
+        arm += hand_svg(hk, wr[0], wr[1], r2, 0.19 * h, c.skin, lwf * 1.1)
+        if pose.get('near_front', False):
+            out_f += arm
+        else:
+            out_b += arm
+        return out_b, out_f
     if c.body in ('man', 'vest'):
         bw = W * getattr(c, 'belly', 1.1)
         T = [(-W * 0.40, -0.02 * h), (W * 0.40, -0.02 * h), (W * 0.86, 0.22 * h), (W * 0.98, 0.55 * h), (bw * 1.04, 1.00 * h), (bw * 0.98, 1.45 * h),
@@ -444,7 +519,7 @@ def body_svg(c, nx, ny, pose, uid):
             out_b += shape(f'M{f(nx - 0.36*h)},{f(ny - 0.05*h)} Q{f(nx)},{f(ny + 0.50*h)} {f(nx + 0.38*h)},{f(ny - 0.05*h)} Z', c.skin, lwf)
             out_b += line(cr_path([(nx - bw * 0.40, ny + 1.10 * h), (nx, ny + 1.16 * h), (nx + bw * 0.40, ny + 1.10 * h)], closed=False), lwf)
         out_b += '</g>' + shape(td, 'none', lw)
-        if c.body == 'vest':   # towel over both shoulders
+        if c.body == 'vest' and getattr(c, 'towel', None):   # towel over both shoulders
             for sgn, k in ((-1, 0), (1, 1)):
                 TW = [(nx + sgn * W * 1.02, ny + 0.26 * h), (nx + sgn * W * 0.62, ny + 0.02 * h), (nx + sgn * 0.30 * h, ny + 0.04 * h),
                       (nx + sgn * 0.16 * h, ny + 0.70 * h), (nx + sgn * 0.36 * h, ny + 0.86 * h), (nx + sgn * W * 0.86, ny + 0.68 * h)]
