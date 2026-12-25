@@ -275,24 +275,24 @@ CAST = {
     'golu': Spec(
         name='Golu', h=520, skin='#f0a76c', skin_d='#d88b52', lid='#e89a5e',
         head=[(-0.48, -0.06), (-0.42, -0.38), (-0.14, -0.54), (0.20, -0.52), (0.42, -0.36), (0.48, -0.04), (0.48, 0.24), (0.32, 0.46), (0.02, 0.54), (-0.30, 0.48), (-0.48, 0.24)],
-        eyes=[(0.06, -0.12, 0.19, 0.22), (0.37, -0.13, 0.17, 0.21)],
-        nose=[(0.40, 0.04), (0.50, 0.02), (0.56, 0.10), (0.50, 0.17), (0.40, 0.16)], mouth=(0.24, 0.32), mu=0.26,
+        eyes=[(0.08, -0.16, 0.175, 0.135), (0.38, -0.17, 0.155, 0.125)], nose_style='none',
+        nose=None, mouth=(0.22, 0.24), mu=0.30, split=-0.10,
         ear=(-0.44, 0.04), hair='spikes', hair_c='#1f1a1e', stache=None,
         body='kid', shirt='#2f9c94', shirt_d='#23786f', pocket='#f2c33c', shoulder=0.95),
     # Pappu (hostel kid): long pear head, pale pink skin, tiny side-parted hair, big ears; striped pyjama shirt
     'pappu': Spec(
         name='Pappu', h=440, skin='#f6c0b0', skin_d='#e09e8d', lid='#eeb0a0',
         head=[(-0.40, -0.14), (-0.34, -0.44), (-0.08, -0.58), (0.20, -0.54), (0.38, -0.36), (0.42, -0.04), (0.48, 0.26), (0.34, 0.50), (0.02, 0.58), (-0.30, 0.50), (-0.44, 0.24)],
-        eyes=[(0.04, -0.16, 0.18, 0.21), (0.34, -0.17, 0.16, 0.20)],
-        nose=[(0.38, 0.00), (0.50, 0.00), (0.56, 0.10), (0.48, 0.17), (0.38, 0.15)], mouth=(0.22, 0.36), mu=0.25,
+        eyes=[(0.06, -0.20, 0.16, 0.12), (0.34, -0.21, 0.14, 0.11)], nose_style='line', nose_len=0.20,
+        nose=None, mouth=(0.20, 0.27), mu=0.23, split=-0.12,
         ear=(-0.40, 0.04), hair='tuft', hair_c='#2b1f22', stache=None,
         body='kid', shirt='#e9eef5', shirt_d='#c9d1dd', stripes='#6a86c4', shoulder=0.92),
     # Warden: big bald brown head, thick handlebar moustache, white vest
     'warden': Spec(
         name='Warden', h=430, skin='#b9784e', skin_d='#9a5f3a', lid='#ad6d45',
         head=[(-0.50, -0.04), (-0.44, -0.38), (-0.14, -0.54), (0.20, -0.54), (0.44, -0.36), (0.52, -0.02), (0.54, 0.28), (0.36, 0.52), (0.02, 0.60), (-0.32, 0.52), (-0.50, 0.28)],
-        eyes=[(0.08, -0.16, 0.17, 0.19), (0.38, -0.17, 0.15, 0.18)],
-        nose=[(0.42, -0.02), (0.60, -0.02), (0.70, 0.10), (0.62, 0.22), (0.46, 0.21), (0.40, 0.12)], mouth=(0.28, 0.36), mu=0.26,
+        eyes=[(0.10, -0.20, 0.13, 0.10), (0.34, -0.21, 0.12, 0.095)], nose_style='long', nose_len=0.30,
+        nose=None, mouth=(0.24, 0.32), mu=0.26, split=-0.10,
         ear=(-0.46, 0.04), hair='bald', hair_c='#1c1517', stache='bushy', stubble=True,
         body='vest', shirt='#f4f1e8', shirt_d='#d3cdbd', collar='#f4f1e8', collar2='#d3cdbd', sleeve=None, towel=None, towel2=None,
         shoulder=1.35, belly=1.30),
@@ -366,7 +366,9 @@ def hair_front(c, h, hx, hy):
 def head_svg(c, hx, hy, face, uid, tilt=0.0):
     """hx,hy = head centre.  Cartoonz-type head: big lumpy shape, no neck, two big touching eyes that poke
     out of the face line, tiny pupils, bulb nose over the silhouette, thin even ink."""
-    h = c.h; lw = h * 0.014; lwf = h * 0.010
+    ns = getattr(c, 'nose_style', 'bulb')
+    h = c.h
+    lw, lwf = (h * 0.014, h * 0.010) if ns == 'bulb' else (h * 0.0095, h * 0.0072)
     F = dict(DEFAULT_FACE); F.update(face or {})
     out = hair_back(c, h, hx, hy)
     ex, ey = c.ear      # big C ear at the back
@@ -377,7 +379,11 @@ def head_svg(c, hx, hy, face, uid, tilt=0.0):
     cid = f'hc{uid}'
     out += f'<clipPath id="{cid}"><path d="{hd}"/></clipPath>'
     # one flat cel shadow: back of the head + under the jaw (light from the front-left of the room)
-    out += f'<g clip-path="url(#{cid})">' + shape(cr_path(sc([(-0.80, -0.70), (-0.30, -0.60), (-0.22, -0.10), (-0.10, 0.30), (0.20, 0.44), (0.70, 0.40), (0.70, 1.0), (-0.80, 1.0)], h, hx, hy), k=0.6), c.skin_d) + '</g>'
+    if ns == 'bulb':
+        out += f'<g clip-path="url(#{cid})">' + shape(cr_path(sc([(-0.80, -0.70), (-0.30, -0.60), (-0.22, -0.10), (-0.10, 0.30), (0.20, 0.44), (0.70, 0.40), (0.70, 1.0), (-0.80, 1.0)], h, hx, hy), k=0.6), c.skin_d) + '</g>'
+    else:   # hard vertical split: the whole back part of the face in one darker tone (reference look)
+        sx = getattr(c, 'split', -0.10)
+        out += f'<g clip-path="url(#{cid})"><path d="M{f(hx + (sx - 0.02)*h)},{f(hy - 0.8*h)} Q{f(hx + (sx + 0.05)*h)},{f(hy - 0.1*h)} {f(hx + (sx - 0.06)*h)},{f(hy + 1.0*h)} L{f(hx - h)},{f(hy + h)} L{f(hx - h)},{f(hy - 0.8*h)} Z" fill="{c.skin_d}"/></g>'
     if F.get('blush'):
         out += f'<ellipse cx="{f(hx + 0.10*h)}" cy="{f(hy + 0.14*h)}" rx="{f(0.10*h)}" ry="{f(0.045*h)}" fill="#e2585f" opacity="0.40"/>'
     out += shape(hd, 'none', lw)
@@ -386,7 +392,10 @@ def head_svg(c, hx, hy, face, uid, tilt=0.0):
             out += f'<circle cx="{f(hx + x*h)}" cy="{f(hy + y*h)}" r="{f(0.006*h)}" fill="{INK}" opacity="0.7"/>'
     # cheek fold line
     mx0, my0 = c.mouth
-    out += line(cr_path(sc([(mx0 - 0.16, my0 - 0.16), (mx0 - 0.20, my0 - 0.05), (mx0 - 0.17, my0 + 0.04)], h, hx, hy), closed=False), lwf * 0.8)
+    if ns == 'bulb':
+        out += line(cr_path(sc([(mx0 - 0.16, my0 - 0.16), (mx0 - 0.20, my0 - 0.05), (mx0 - 0.17, my0 + 0.04)], h, hx, hy), closed=False), lwf * 0.8)
+    else:   # small cheek curve at the mouth corner
+        out += line(cr_path(sc([(mx0 - c.mu * 0.62, my0 - 0.07), (mx0 - c.mu * 0.72, my0 - 0.02), (mx0 - c.mu * 0.66, my0 + 0.03)], h, hx, hy), closed=False), lwf * 0.8)
     # eyes: far (front) eye first, near eye overlaps it
     order = [1, 0]
     for i in order:
@@ -403,10 +412,22 @@ def head_svg(c, hx, hy, face, uid, tilt=0.0):
         pin = (bx + inner * bw / 2, by + dy); pout = (bx - inner * bw / 2, by - dy * 0.3)
         out += line(f'M{f(pout[0])},{f(pout[1])} Q{f(bx)},{f(by - 0.035*h - dy*0.1)} {f(pin[0])},{f(pin[1])}', h * 0.022, c.hair_c)
     # bulb nose, over the eye and past the face line
-    nd = cr_path(sc(c.nose, h, hx, hy), k=0.9)
-    out += shape(nd, c.skin, lwf * 1.15)
-    nx0 = hx + (c.nose[0][0] + 0.05) * h; ny0 = hy + (c.nose[-1][1] - 0.01) * h
-    out += line(f'M{f(nx0)},{f(ny0)} q{f(0.03*h)},{f(0.03*h)} {f(0.07*h)},{f(0.0)}', lwf * 0.8)
+    if ns == 'bulb':
+        nd = cr_path(sc(c.nose, h, hx, hy), k=0.9)
+        out += shape(nd, c.skin, lwf * 1.15)
+        nx0 = hx + (c.nose[0][0] + 0.05) * h; ny0 = hy + (c.nose[-1][1] - 0.01) * h
+        out += line(f'M{f(nx0)},{f(ny0)} q{f(0.03*h)},{f(0.03*h)} {f(0.07*h)},{f(0.0)}', lwf * 0.8)
+    elif ns in ('line', 'long'):
+        # ink-only nose: one stroke from the bridge where the two eyes meet, down to a small hook (no fill, no bulb)
+        (x0, y0, rx0, ry0), (x1, y1, rx1, ry1) = c.eyes
+        bx = hx + (x0 + rx0 * 0.80) * h; by = hy + (y0 + ry0 * 0.55) * h
+        L = c.nose_len * h
+        ex_, ey_ = bx + L * (0.22 if ns == 'line' else 0.30), by + L
+        out += line(f'M{f(bx)},{f(by)} Q{f(bx + L*0.05)},{f(by + L*0.6)} {f(ex_)},{f(ey_)} '
+                    f'Q{f(ex_ + 0.02*h)},{f(ey_ + 0.035*h)} {f(ex_ - 0.05*h)},{f(ey_ + 0.025*h)}', lwf * 1.05)
+        if ns == 'long':   # second, shorter side line -> narrow wedge nose + nostril tick
+            out += line(f'M{f(bx + 0.03*h)},{f(by + 0.02*h)} Q{f(bx + 0.06*h + L*0.15)},{f(by + L*0.55)} {f(ex_ + 0.035*h)},{f(ey_ - 0.04*h)}', lwf * 0.85)
+            out += line(f'M{f(ex_ - 0.075*h)},{f(ey_ - 0.01*h)} q{f(0.01*h)},{f(0.03*h)} {f(0.035*h)},{f(0.035*h)}', lwf * 0.8)
     # mouth
     mx, my = hx + c.mouth[0] * h, hy + c.mouth[1] * h
     out += mouth_svg(F['mouth'], mx, my, c.mu * h, lwf * 1.1, uid)
@@ -440,7 +461,8 @@ def arm_points(sh, a1, a2, L1, L2):
 def body_svg(c, nx, ny, pose, uid):
     """nx,ny = top-centre of the torso (the chin overlaps it, no neck).
     pose: arms=[(a1,a2,hand) far, (a1,a2,hand) near]; near_front.  Returns (back_svg, front_svg)."""
-    h = c.h; lw = h * 0.014; lwf = h * 0.010
+    h = c.h
+    lw, lwf = (h * 0.014, h * 0.010) if getattr(c, 'nose_style', 'bulb') == 'bulb' else (h * 0.0095, h * 0.0072)
     W = c.shoulder * h * 0.5
     out_b = ''; out_f = ''
     arms = pose.get('arms', [(100, 95, 'open'), (80, 85, 'open')])
