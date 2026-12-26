@@ -1,0 +1,714 @@
+"""Original Cartoonz-style cast built on the cz3 construction engine.
+
+BUNTY  - the narrator / host (fleshy-youth family): broad flattened head wider than his shoulders, heavy uneven
+         cheeks, thick black wavy hair mass with one big side puff, unequal horizontal eyes, tiny curved nose mark,
+         crooked tooth row; mustard tee with a teal chest band, teal shorts, blue chappals.  ~2.5 heads tall.
+MAMAJI - "the forwarder" (adult/stout family): tall wedge head, long projecting nose, bald crown with grey side hair,
+         thick moustache, small round glasses, pear body with belly, beige kurta with pens in the pocket, brown
+         trousers, phone always in hand.  ~3.4 heads tall.
+"""
+import math
+import numpy as np
+from cz3 import (INK, f, Rx, Ry, Rz, V, unit, Ctx, Part, ell_part, cap_part, group, ik2, taper, bez, wob_ellipse,
+                 capsule2d, P)
+
+WHITE = '#f6f2e6'
+CAV = '#4b1626'
+TONGUE = '#d65b6f'
+TEETH = '#f4efe2'
+
+
+class Spec:
+    def __init__(self, **k):
+        self.__dict__.update(k)
+
+
+CAST = {}
+
+# ------------------------------------------------------------------ BUNTY (narrator)
+CAST['bunty'] = Spec(
+    name='Bunty',
+    skin='#d8956a', skin_s='#b8724a', lid='#cf8a5f',
+    shirt='#e6ae3b', shirt_s='#c28a25', band='#2f7f7c', band_s='#246462',
+    pants='#2d6b70', pants_s='#225458', shoe='#3f6fb6', shoe_s='#2f5590',
+    hair='#2b1d21', hair_s='#1b1215',
+    hip_h=0.70, hip_w=0.13, foot_h=0.05, thigh=0.33, shin=0.33, leg_r=(0.105, 0.080, 0.062),
+    torso=[('pel', (0, -0.04, 0.0), (0.29, 0.15, 0.21), 'pants'),
+           ('ch', (0, -0.24, 0.025), (0.31, 0.25, 0.23), 'shirt'),
+           ('ch', (0, -0.45, 0.0), (0.32, 0.19, 0.21), 'shirt')],
+    band_y=(-0.30, -0.40),
+    sh_w=0.27, sh_y=0.53, sh_r=0.10, neck_y=0.60, neck_len=0.08, neck_r=0.085,
+    upper=0.27, fore=0.25, arm_r=(0.082, 0.070, 0.058), hand=0.25, sleeve=0.50, shorts=0.62,
+    head_off=(0, -0.43, 0.03),
+    head=[((0.0, -0.10, -0.02), (0.53, 0.40, 0.45)),           # wide flattened cranium
+          ((-0.24, 0.13, 0.12), (0.31, 0.27, 0.30)),           # heavy right cheek (screen-left)
+          ((0.26, 0.12, 0.11), (0.33, 0.29, 0.30)),            # bigger left cheek (asymmetry)
+          ((0.03, 0.27, 0.15), (0.30, 0.17, 0.26))],           # soft jaw / chin
+    face_r=(0.55, 0.45, 0.47),
+    ears=[((0.55, 0.04, -0.06), (0.075, 0.12, 0.06)), ((-0.53, 0.05, -0.06), (0.07, 0.115, 0.06))],
+    nose=dict(style='mark', at=(0.03, 0.11, 0.50), blob=((0.03, 0.10, 0.44), (0.07, 0.06, 0.07))),
+    eyes=[((0.185, -0.07, 0.43), 0.185, 0.125), ((-0.165, -0.06, 0.44), 0.165, 0.115)],
+    mouth=((0.04, 0.26, 0.43), 0.52), teeth='crooked',
+    brow='wedge',
+    hair_cap=[((0.0, -0.30, -0.10), (0.57, 0.33, 0.50)), ((0.0, -0.05, -0.30), (0.54, 0.38, 0.30))],
+    hair_front=[((-0.36, -0.40, 0.18), (0.24, 0.20, 0.20)), ((-0.12, -0.45, 0.26), (0.19, 0.15, 0.17)),
+                ((0.10, -0.44, 0.25), (0.17, 0.14, 0.16)), ((0.30, -0.40, 0.20), (0.17, 0.15, 0.16)),
+                ((0.47, -0.25, 0.08), (0.12, 0.17, 0.14)), ((-0.50, -0.22, 0.05), (0.13, 0.18, 0.14)),
+                ((-0.40, -0.50, 0.10), (0.20, 0.15, 0.18)), ((0.02, -0.42, 0.0), (0.46, 0.15, 0.40))],
+    extras=[],
+)
+
+# ------------------------------------------------------------------ MAMAJI (the forwarder)
+CAST['mamaji'] = Spec(
+    name='Mamaji',
+    skin='#c3875a', skin_s='#a06a42', lid='#b97c50',
+    shirt='#e8d9b0', shirt_s='#c9b68a', band=None,
+    pants='#6b4a35', pants_s='#533827', shoe='#4a3226', shoe_s='#34231a',
+    hair='#c9c4bd', hair_s='#a39d95', stache_c='#5e5650',
+    hip_h=0.98, hip_w=0.16, foot_h=0.06, thigh=0.47, shin=0.46, leg_r=(0.14, 0.10, 0.075),
+    torso=[('pel', (0, -0.04, 0.0), (0.36, 0.20, 0.30), 'pants'),
+           ('ch', (0, -0.30, 0.10), (0.44, 0.34, 0.40), 'shirt'),     # belly
+           ('ch', (0, -0.70, 0.0), (0.38, 0.27, 0.28), 'shirt'),
+           ('pel', (0, 0.10, 0.02), (0.37, 0.24, 0.30), 'shirt')],    # kurta skirt over hips
+    band_y=None,
+    sh_w=0.34, sh_y=0.82, sh_r=0.13, neck_y=0.88, neck_len=0.10, neck_r=0.11,
+    upper=0.38, fore=0.35, arm_r=(0.10, 0.083, 0.068), hand=0.22, sleeve=1.6, shorts=1.0,
+    head_off=(0, -0.48, 0.04),
+    head=[((0.0, -0.16, -0.04), (0.40, 0.46, 0.42)),            # tall wedge cranium
+          ((-0.17, 0.16, 0.10), (0.30, 0.30, 0.30)),
+          ((0.19, 0.15, 0.10), (0.31, 0.31, 0.30)),
+          ((0.02, 0.33, 0.14), (0.28, 0.18, 0.26))],            # heavy jaw
+    face_r=(0.44, 0.50, 0.44),
+    ears=[((0.43, 0.02, -0.04), (0.075, 0.13, 0.06)), ((-0.42, 0.03, -0.04), (0.075, 0.13, 0.06))],
+    nose=dict(style='long', at=(0.03, 0.16, 0.56), bridge=(0.02, -0.04, 0.45), blob=((0.03, 0.12, 0.48), (0.07, 0.13, 0.11))),
+    eyes=[((0.15, -0.10, 0.39), 0.135, 0.095), ((-0.13, -0.09, 0.40), 0.125, 0.09)],
+    mouth=((0.03, 0.33, 0.41), 0.42), teeth='plain',
+    brow='bushy',
+    hair_cap=[((0.30, -0.10, -0.26), (0.13, 0.11, 0.14)), ((0.0, -0.06, -0.38), (0.20, 0.10, 0.10)), ((-0.30, -0.10, -0.26), (0.13, 0.11, 0.14))],
+    hair_front=[((0.38, -0.17, -0.10), (0.07, 0.10, 0.13)), ((-0.38, -0.16, -0.10), (0.07, 0.10, 0.13))],
+    extras=['stache', 'glasses', 'stubble', 'crease'],
+)
+
+
+# ------------------------------------------------------------------ hands
+CURL = {  # (index, middle, ring, little) curl deg pairs, thumb mode
+    'relax': ([(12, 18), (14, 20), (16, 24), (20, 28)], 'side'),
+    'open': ([(4, 4), (2, 2), (4, 4), (8, 8)], 'open'),
+    'palmup': ([(14, 16), (12, 14), (14, 16), (18, 20)], 'open'),
+    'point': ([(0, 0), (88, 95), (90, 95), (92, 95)], 'tuck'),
+    'fist': ([(88, 100), (90, 100), (90, 100), (92, 100)], 'tuck'),
+    'grip': ([(55, 60), (58, 62), (60, 64), (62, 66)], 'grip'),
+    'pinch': ([(42, 52), (70, 80), (76, 84), (80, 88)], 'pinch'),
+    'flat': ([(0, 0), (0, 0), (0, 0), (4, 4)], 'side'),
+    'clawup': ([(30, 40), (25, 40), (30, 40), (35, 45)], 'open'),
+}
+
+
+def hand_parts(ctx, c, W, fdir, n, side, kind, key):
+    """3D hand: palm ellipsoid + 4 two-segment fingers + thumb. side=+1 left hand, -1 right hand."""
+    L = c.hand
+    fdir = unit(fdir); n = unit(n - fdir * np.dot(n, fdir))
+    t = unit(np.cross(n, fdir)) * (-side)        # thumb direction (see docs in cz3 notes)
+    curls, tm = CURL[kind]
+    sk, ss = c.skin, c.skin_s
+    back, front = [], []
+    pc = W + fdir * 0.26 * L
+    Rp = np.column_stack([fdir, t, n])
+    palm = ell_part(ctx, pc, Rp, (0.30 * L, 0.27 * L, 0.11 * L), sk, ss, key + 'p', 0.03)
+    palm_z = pc[2]
+    back.append(palm)
+    spread = 0.10 if kind in ('open', 'palmup', 'clawup') else 0.0
+    for k, (c1, c2) in enumerate(curls):
+        off = (0.145 - k * 0.098) * L
+        base = W + fdir * 0.48 * L + t * off
+        d1 = unit(fdir * math.cos(math.radians(c1)) + n * math.sin(math.radians(c1)) + t * spread * (1.5 - k))
+        l1 = (0.20 if k in (1, 2) else 0.17) * L * (1.0 if k else 1.02)
+        m = base + d1 * l1
+        d2 = unit(fdir * math.cos(math.radians(c1 + c2)) + n * math.sin(math.radians(c1 + c2)) + t * spread * (1.5 - k))
+        tip = m + d2 * l1 * 0.85
+        r = 0.068 * L if k < 3 else 0.058 * L
+        p1 = cap_part(ctx, base, r, m, r * 0.95, sk, ss)
+        p2 = cap_part(ctx, m, r * 0.95, tip, r * 0.88, sk, ss)
+        dest = front if (m[2] + tip[2]) / 2 > palm_z + 0.06 * L else back
+        dest += [p1, p2]
+    tb = W + fdir * 0.14 * L + t * 0.15 * L
+    if tm == 'open':
+        td = unit(t * 0.8 + fdir * 0.6); td2 = unit(t * 0.3 + fdir * 0.95)
+    elif tm == 'tuck':
+        td = unit(fdir * 0.6 + n * 0.7 + t * 0.2); td2 = unit(-t * 0.9 + fdir * 0.3)
+    elif tm == 'grip':
+        td = unit(fdir * 0.6 + n * 0.75 + t * 0.2); td2 = unit(fdir * 0.8 + n * 0.3 - t * 0.2)
+    elif tm == 'pinch':
+        td = unit(fdir * 0.75 + n * 0.55 + t * 0.2); td2 = unit(fdir * 0.9 + n * 0.25 - t * 0.25)
+    else:
+        td = unit(fdir * 0.65 + t * 0.35 + n * 0.55); td2 = unit(fdir * 0.9 + n * 0.3)
+    tm1 = tb + td * 0.17 * L; ttip = tm1 + td2 * 0.15 * L
+    thumb = [cap_part(ctx, tb, 0.085 * L, tm1, 0.075 * L, sk, ss), cap_part(ctx, tm1, 0.075 * L, ttip, 0.065 * L, sk, ss)]
+    if (tm1[2] + ttip[2]) / 2 > palm_z + 0.02 * L:
+        front += thumb
+    else:
+        back[:0] = thumb
+    return back, front
+
+
+# ------------------------------------------------------------------ mouths (12 visemes + extras)
+def mouth_svg(name, M, ux, uy, w, lw, sx, key, ctx):
+    """M = mouth centre (px), ux,uy = face-plane x/y unit vectors on screen, w = width px, sx = horizontal squash."""
+    def T(x, y):
+        y = y * 1.3
+        return (M[0] + (x * sx * ux[0] + y * uy[0]) * w * 0.5, M[1] + (x * sx * ux[1] + y * uy[1]) * w * 0.5)
+    tl = lambda pts, k=1.0: taper([T(*p) for p in pts], lw * 1.25 * k)
+    if name == 'rest':
+        return tl(bez((-0.62, 0.02), (0.05, 0.10), (0.66, -0.04)))
+    if name == 'mbp':
+        return tl(bez((-0.55, 0.0), (0.0, 0.05), (0.58, -0.02))) + tl(bez((-0.25, 0.14), (0.02, 0.22), (0.28, 0.13)), 0.6)
+    if name == 'smile':
+        return tl(bez((-0.70, -0.10), (0.0, 0.30), (0.72, -0.14))) + tl([(-0.78, -0.18), (-0.66, -0.06)], 0.7) + tl([(0.80, -0.22), (0.68, -0.10)], 0.7)
+    if name == 'smirk':
+        return tl(bez((-0.55, 0.06), (0.15, 0.16), (0.72, -0.16))) + tl([(0.80, -0.24), (0.68, -0.12)], 0.7)
+    if name == 'frown':
+        return tl(bez((-0.62, 0.10), (0.0, -0.12), (0.64, 0.12)))
+    shapes = {  # cavity outline points (local), teeth band top/bottom, tongue
+        'small': ([(-0.34, 0.0), (0.0, -0.12), (0.36, 0.0), (0.0, 0.22)], 0.07, 0, 0),
+        'e': ([(-0.66, -0.04), (0.0, -0.12), (0.68, -0.05), (0.40, 0.12), (-0.38, 0.12)], 0.11, 0, 0),
+        'a': ([(-0.58, -0.08), (0.0, -0.14), (0.60, -0.09), (0.40, 0.36), (0.0, 0.50), (-0.40, 0.34)], 0.12, 0, 1),
+        'o': ([(-0.30, -0.06), (0.0, -0.20), (0.32, -0.04), (0.22, 0.30), (0.0, 0.36), (-0.22, 0.28)], 0.0, 0, 1),
+        'u': ([(-0.20, 0.0), (0.0, -0.15), (0.21, 0.0), (0.0, 0.17)], 0.0, 0, 0),
+        'fv': ([(-0.48, -0.02), (0.0, -0.12), (0.50, -0.02), (0.0, 0.16)], 0.14, 0, 0),
+        'clench': ([(-0.62, -0.10), (0.0, -0.15), (0.64, -0.10), (0.60, 0.14), (0.0, 0.18), (-0.60, 0.13)], 0.15, 0.15, 0),
+        'laugh': ([(-0.74, -0.16), (0.0, -0.20), (0.76, -0.18), (0.52, 0.42), (0.0, 0.58), (-0.50, 0.42)], 0.14, 0, 1),
+        'scream': ([(-0.56, -0.20), (0.0, -0.30), (0.58, -0.20), (0.50, 0.70), (0.0, 0.92), (-0.48, 0.70)], 0.13, 0.10, 1),
+    }
+    pts, tt, tb, tg = shapes.get(name, shapes['small'])
+    from cz3 import capsule2d as _c  # noqa
+    import numpy as _np
+    # smooth closed outline
+    n = len(pts); sm = []
+    for i in range(n):
+        p0, p1, p2 = _np.array(pts[i - 1]), _np.array(pts[i]), _np.array(pts[(i + 1) % n])
+        a, b = (p0 + p1) / 2, (p1 + p2) / 2
+        sm += bez(tuple(a), tuple(p1), tuple(b), 6)
+    poly = [T(x, y) for x, y in sm]
+    cid = ctx.id()
+    s = f'<clipPath id="m{cid}"><path d="{P(poly)}"/></clipPath><path d="{P(poly)}" fill="{CAV}"/>'
+    g = ''
+    top = min(y for _, y in pts)
+    if tt:
+        g += f'<path d="{P([T(-1, top - 0.2), T(1, top - 0.2), T(1, top + tt), T(-1, top + tt)])}" fill="{TEETH}"/>'
+        k = 0
+        for xx in (-0.36, -0.10, 0.12, 0.40):
+            dy = 0.02 if key == 'crooked' and k == 2 else 0
+            g += taper([T(xx, top - 0.05), T(xx + 0.01, top + tt + dy)], lw * 0.55)
+            k += 1
+        if key == 'crooked':
+            g += f'<path d="{P([T(0.12, top + tt - 0.01), T(0.40, top + tt - 0.01), T(0.40, top + tt + 0.04), T(0.12, top + tt + 0.04)])}" fill="{TEETH}"/>'
+    if tb:
+        bot = max(y for _, y in pts)
+        g += f'<path d="{P([T(-1, bot + 0.2), T(1, bot + 0.2), T(1, bot - tb), T(-1, bot - tb)])}" fill="{TEETH}"/>'
+    if tg:
+        bot = max(y for _, y in pts)
+        cx, cy = T(0.08, bot - 0.05)
+        g += f'<ellipse cx="{f(cx)}" cy="{f(cy)}" rx="{f(w * 0.24 * sx)}" ry="{f(w * 0.12)}" fill="{TONGUE}"/>'
+    s += f'<g clip-path="url(#m{cid})">{g}</g>'
+    s += f'<path d="{P(poly)}" fill="none" stroke="{INK}" stroke-width="{f(lw * 1.15)}" stroke-linejoin="round"/>'
+    return s
+
+
+# ------------------------------------------------------------------ eyes
+def eye_svg(cx, cy, rx, ry, ang, state, pup, lidc, lw, ctx, upper_k=1.0):
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def T(x, y):
+        return (cx + x * ca - y * sa, cy + x * sa + y * ca)
+    if state in ('closed', 'happy'):
+        k = -1 if state == 'happy' else 1
+        return taper([T(*p) for p in bez((-rx * 0.95, 0), (0, k * ry * 0.55), (rx * 0.95, 0))], lw * 1.7)
+    if state == 'wide':
+        rx, ry = rx * 1.10, ry * 1.18
+    pts = wob_ellipse(cx, cy, rx, ry, ang, f'e{rx:.0f}', 0.025, 40)
+    cid = ctx.id()
+    s = f'<clipPath id="e{cid}"><path d="{P(pts)}"/></clipPath><path d="{P(pts)}" fill="{WHITE}"/>'
+    pr = min(rx, ry) * (0.13 if state != 'wide' else 0.09) * (0.65 if state == 'tiny' else 1.0)
+    px = max(-1, min(1, pup[0])) * (rx - pr * 2.6); py = max(-1, min(1, pup[1])) * (ry - pr * 2.6)
+    g = f'<ellipse cx="{f(T(px, py)[0])}" cy="{f(T(px, py)[1])}" rx="{f(pr)}" ry="{f(pr * 1.2)}" fill="{INK}" transform="rotate({f(math.degrees(ang))} {f(T(px, py)[0])} {f(T(px, py)[1])})"/>'
+    lid_line = None
+    if state in ('half', 'squint', 'angry', 'sad', 'sleepy'):
+        top = {'half': -0.05, 'squint': -0.28, 'angry': -0.30, 'sad': -0.30, 'sleepy': 0.18}[state] * ry
+        if state == 'angry':
+            a, b = (-rx * 1.3, top - ry * 0.45), (rx * 1.3, top + ry * 0.45)   # inner (toward nose) side set by caller via ang sign
+        elif state == 'sad':
+            a, b = (-rx * 1.3, top + ry * 0.40), (rx * 1.3, top - ry * 0.45)
+        else:
+            a, b = (-rx * 1.3, top), (rx * 1.3, top)
+        lid = [T(-rx * 1.4, -ry * 2), T(rx * 1.4, -ry * 2), T(*b), T(*a)]
+        g += f'<path d="{P(lid)}" fill="{lidc}"/>'
+        lid_line = [T(*p) for p in bez(a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + ry * 0.12), b)]
+        if state == 'squint':
+            bot = ry * 0.45
+            g += f'<path d="{P([T(-rx * 1.4, ry * 2), T(rx * 1.4, ry * 2), T(rx * 1.3, bot), T(-rx * 1.3, bot)])}" fill="{lidc}"/>'
+    s += f'<g clip-path="url(#e{cid})">{g}</g>'
+    s += f'<path d="{P(pts)}" fill="none" stroke="{INK}" stroke-width="{f(lw * 0.75)}"/>'
+    if lid_line:
+        s += f'<g clip-path="url(#e{cid})">' + taper(lid_line, lw * 2.0, ends=0) + '</g>'
+    else:  # thicker decisive upper lid
+        up = [T(rx * math.cos(t), -ry * math.sin(t)) for t in np.linspace(0.15, math.pi - 0.15, 14)]
+        s += taper(up, lw * 1.55 * upper_k)
+    return s
+
+
+# ------------------------------------------------------------------ the character builder
+DEF_FACE = dict(eyes='open', look=None, brows=(0.0, 0.0, 0.0), mouth='rest', cheek=0.0, jaw=0.0, sweat=False, blush=False)
+
+
+def _mir(v, side):
+    return V(v[0] * side, v[1], v[2])
+
+
+def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c', props_front=None, prop_hand=None, lw_k=1.0):
+    """Returns (svg, info).  x,y = ground point (px), scale = px per unit."""
+    c = CAST[cid]
+    pose = dict(pose or {}); F = dict(DEF_FACE); F.update(face or {})
+    ctx = Ctx(x, y, scale, light=light, uid=uid)
+    ctx.lw *= lw_k
+    yaw = pose.get('yaw', 0.0)
+    Rb = Ry(yaw)
+    Rp = Rb @ Rz(pose.get('hip_roll', 0.0))
+    Rc = Rp @ Ry(pose.get('twist', 0.0)) @ Rx(-pose.get('lean', 0.0)) @ Rz(pose.get('side', 0.0))
+    hy, hp, hr = pose.get('head', (0.0, 0.0, 0.0))
+    Rh = Rc @ Ry(hy) @ Rx(-hp) @ Rz(hr)
+    root = V(*pose.get('root', (0.0, 0.0, 0.0)))
+    drop = pose.get('drop') or 0.0
+    if pose.get('sit'):
+        drop = c.hip_h - getattr(c, 'seat_h', c.hip_h * 0.58)
+    pel = root + V(0, -c.hip_h + drop, 0)
+    # ---- legs (feet planted from ground placements)
+    legs = {}
+    for side, nm in ((1, 'legL'), (-1, 'legR')):
+        lp = pose.get(nm, {})
+        fx, fz = lp.get('foot', (0.11, 0.0)); lift = lp.get('lift', 0.0)
+        hip = pel + Rp @ V(side * c.hip_w, 0.02, 0)
+        ank = root + Rb @ V(side * fx, 0, fz) + V(0, -c.foot_h - lift, 0)
+        pole = Rb @ unit(_mir(lp.get('pole', (0.15, 0, 1)), side))
+        knee, ank = ik2(hip, ank, c.thigh, c.shin, pole)
+        fd = Rb @ unit(_mir(lp.get('toe', (0.12, 0, 1)), side))
+        legs[side] = (hip, knee, ank, fd)
+    # ---- torso / arms skeleton
+    sh = {s: pel + Rc @ V(s * c.sh_w, -c.sh_y, 0) for s in (1, -1)}
+    neck0 = pel + Rc @ V(0, -c.neck_y, 0)
+    neck1 = neck0 + Rc @ V(0, -c.neck_len, 0)
+    hc = neck1 + Rh @ V(*c.head_off)
+    chest_c = pel + Rc @ V(0, -c.sh_y * 0.75, 0)
+    armlen = c.upper + c.fore
+    arms = {}
+    for side, nm in ((1, 'armL'), (-1, 'armR')):
+        ap = pose.get(nm, {})
+        if 'wt' in ap:        # world-space wrist target (for prop / table contact)
+            T = V(*ap['wt'])
+        else:
+            T = sh[side] + Rc @ (_mir(ap.get('w', (0.10, 0.92, 0.10)), side) * armlen)
+        pole = Rc @ unit(_mir(ap.get('pole', (0.25, 0.0, -1.0)), side))
+        E, Wr = ik2(sh[side], T, c.upper, c.fore, pole)
+        fd = Wr - E
+        if 'bend' in ap:      # wrist bend toward palm side
+            pass
+        n = Rc @ unit(_mir(ap.get('palm', (-1.0, 0.0, 0.25)), side))
+        if 'fdir' in ap:
+            fd = Rc @ _mir(ap['fdir'], side)
+        arms[side] = (E, Wr, fd, n, ap.get('hand', 'relax'), ap.get('prop'))
+    sk, ss = c.skin, c.skin_s
+    col = {'shirt': (c.shirt, c.shirt_s), 'pants': (c.pants, c.pants_s)}
+    out_back, out_mid, out_front = [], [], []
+
+    def legsvg(side):
+        hip, knee, ank, fd = legs[side]
+        r0, r1, r2 = c.leg_r
+        cov = c.shorts
+        parts = []
+        lowc = (c.pants, c.pants_s) if cov >= 1.0 else (sk, ss)
+        parts.append(cap_part(ctx, knee, r1, ank, r2, *lowc))
+        parts.append(cap_part(ctx, hip, r0, knee, r1, *((c.pants, c.pants_s) if cov >= 1.0 else (sk, ss))))
+        if cov < 1.0:   # shorts leg over the thigh
+            e = hip + (knee - hip) * cov
+            parts.append(cap_part(ctx, hip, r0 * 1.22, e, r0 * 1.18, c.pants, c.pants_s, flat=True))
+        shoe_c = ank + fd * 0.07 + V(0, 0.02, 0)
+        fw = unit(fd); up = V(0, -1, 0); sd = unit(np.cross(up, fw))
+        Rs = np.column_stack([sd, up, fw])
+        shoe = ell_part(ctx, shoe_c, Rs, (0.075 * c.hip_h / 0.7 + 0.01, 0.045, 0.13 * c.hip_h / 0.7 + 0.01), c.shoe, c.shoe_s, f'{cid}sh{side}', 0.02)
+        g = group(ctx, parts)
+        if cov < 1.0:
+            e = hip + (knee - hip) * cov
+            a, b = ctx.sp(e), ctx.sp(knee)
+            d = unit(np.array(b) - np.array(a)); nn = np.array([-d[1], d[0]]) * r0 * 1.18 * ctx.s
+            g += taper([tuple(np.array(a) + nn), tuple(np.array(a) - nn)], ctx.lw * 1.1, ends=0)
+        else:  # knee crease
+            kp = ctx.sp(knee)
+            g += taper([(kp[0] - r1 * ctx.s * 0.4, kp[1] - r1 * ctx.s * 0.2), (kp[0] + r1 * ctx.s * 0.3, kp[1] + r1 * ctx.s * 0.1)], ctx.lw * 0.8)
+        g += group(ctx, [shoe])
+        return g, max(knee[2], ank[2])
+
+    def armsvg(side, with_sleeve):
+        E, Wr, fd, n, hk, prop = arms[side]
+        S = sh[side]
+        r0, r1, r2 = c.arm_r
+        parts = [cap_part(ctx, S, r0, E, r1, sk, ss), cap_part(ctx, E, r1, Wr, r2, sk, ss)]
+        hb, hf = hand_parts(ctx, c, Wr, fd, n, side, hk, f'{cid}h{side}')
+        parts += hb
+        extra = ''
+        if with_sleeve:
+            sl = c.sleeve
+            if sl <= 1.0:
+                e = S + (E - S) * sl
+                parts.append(cap_part(ctx, S, c.sh_r * 0.95, e, r0 * 1.22, c.shirt, c.shirt_s, flat=True))
+                a, b = ctx.sp(e), ctx.sp(E)
+            else:
+                parts.append(cap_part(ctx, S, c.sh_r * 1.02, E, r1 * 1.30, c.shirt, c.shirt_s))
+                e = E + (Wr - E) * min(1.0, sl - 1.0)
+                parts.append(cap_part(ctx, E, r1 * 1.30, e, r2 * 1.45, c.shirt, c.shirt_s, flat=True))
+                a, b = ctx.sp(e), ctx.sp(Wr)
+            d = unit(np.array(b) - np.array(a)); nn = np.array([-d[1], d[0]]) * (r0 * 1.22 if sl <= 1 else r2 * 1.45) * ctx.s
+            extra = taper([tuple(np.array(a) + nn), tuple(np.array(a) - nn)], ctx.lw * 1.1, ends=0)
+        g = group(ctx, parts, extra=extra)
+        if prop == 'phone':
+            g += phone_svg(ctx, c, Wr, fd, n, side)
+        if hf:
+            g += group(ctx, hf)
+        return g
+
+    # ---- arm/leg ordering
+    def arm_front(side):
+        E, Wr = arms[side][0], arms[side][1]
+        return max(E[2], Wr[2], sh[side][2] + 0.02) > chest_c[2] - 0.02
+    leg_svgs = {s: legsvg(s) for s in (1, -1)}
+    front_legs = [s for s in (1, -1) if legs[s][1][2] > pel[2] + 0.22 and legs[s][1][1] < pel[1] + c.thigh * 0.6]
+    back_legs = [s for s in (1, -1) if s not in front_legs]
+    back_legs.sort(key=lambda s: leg_svgs[s][1])
+    svg = ''
+    # back hair (cap) when facing camera
+    head_yaw_world = math.degrees(math.atan2((Rh @ V(0, 0, 1))[0], (Rh @ V(0, 0, 1))[2]))
+    facing_away = abs(head_yaw_world) > 100
+    hair_back = []
+    for k, (cc, rr) in enumerate(c.hair_cap):
+        C = hc + Rh @ V(*cc)
+        hair_back.append(ell_part(ctx, C, Rh, rr, c.hair, c.hair_s, f'{cid}hc{k}', 0.035))
+    if not facing_away:
+        svg += group(ctx, hair_back)
+    for s in back_legs:
+        svg += leg_svgs[s][0]
+    back_arms = [s for s in (1, -1) if not arm_front(s)]
+    front_arms = [s for s in (1, -1) if arm_front(s)]
+    back_arms.sort(key=lambda s: arms[s][1][2])
+    for s in back_arms:
+        svg += armsvg(s, True)
+    # ---- torso group
+    tparts = []
+    tparts.append(cap_part(ctx, neck0 + Rc @ V(0, 0.04, 0), c.neck_r, neck1 + Rh @ V(0, 0.02, 0), c.neck_r * 0.95, ss, None))
+    tparts[-1].noshade = True
+    for fr, cc, rr, ck in c.torso:
+        R = Rp if fr == 'pel' else Rc
+        C = pel + R @ V(*cc)
+        tparts.append(ell_part(ctx, C, R, rr, *col[ck], f'{cid}t{cc}', 0.02))
+    tparts.sort(key=lambda p: 0 if p.fill == ss else (1 if p.fill == c.pants else 2))
+    for s in (1, -1):
+        tparts.append(ell_part(ctx, sh[s] + Rc @ V(-s * 0.02, 0.01, 0), Rc, (c.sh_r * 0.9, c.sh_r * 0.9, c.sh_r * 0.9), c.shirt, c.shirt_s, f'{cid}sb{s}', 0.02))
+    textra = ''
+    if c.band:   # chest band clipped to the shirt
+        cidc = ctx.id()
+        sh_polys = [p for p in tparts if p.fill == c.shirt]
+        textra += f'<clipPath id="b{cidc}">' + ''.join(f'<path d="{P(p.poly)}"/>' for p in sh_polys) + '</clipPath>'
+        a0 = pel + Rc @ V(0, c.band_y[0], 0); a1 = pel + Rc @ V(0, c.band_y[1], 0)
+        xa = Rc @ V(1, 0, 0)
+        pa = [ctx.sp(a0 - xa), ctx.sp(a0 + xa), ctx.sp(a1 + xa), ctx.sp(a1 - xa)]
+        lx, ly = ctx.light
+        textra += f'<g clip-path="url(#b{cidc})"><path d="{P(pa)}" fill="{c.band}"/>' + taper([pa[0], pa[1]], ctx.lw * 0.9, ends=0) + taper([pa[3], pa[2]], ctx.lw * 0.9, ends=0) + '</g>'
+    # collar line (neck ellipse in chest plane)
+    nc = neck0 + Rc @ V(0, -0.01, 0.02)
+    colp = [ctx.sp(nc + Rc @ V(c.neck_r * 1.25 * math.cos(t), 0.035 * math.sin(t) + 0.0, c.neck_r * 1.1 * math.sin(t))) for t in np.linspace(0.1, math.pi - 0.1, 12)]
+    zc = (Rc @ V(0, 0, 1))[2]
+    if zc > 0.1:
+        textra += taper(colp, ctx.lw * 1.0)
+    # kurta placket / pocket
+    if cid == 'mamaji' and zc > 0.2:
+        a = pel + Rc @ V(0.0, -0.80, 0.27); b = pel + Rc @ V(0.0, -0.42, 0.40)
+        textra += taper([ctx.sp(a), ctx.sp(b)], ctx.lw * 0.8)
+        for k in range(3):
+            q = a + (b - a) * (0.2 + 0.3 * k)
+            qx, qy = ctx.sp(q)
+            textra += f'<circle cx="{f(qx)}" cy="{f(qy)}" r="{f(ctx.lw * 1.2)}" fill="#8a6a3c"/>'
+        pk = pel + Rc @ V(0.18, -0.66, 0.30)
+        if (Rc @ V(0.3, 0, 1))[2] > 0.1:
+            pp = [ctx.sp(pk + Rc @ V(dx, dy, 0)) for dx, dy in ((-0.08, 0), (0.08, 0), (0.08, 0.12), (-0.08, 0.12))]
+            for k, pc_ in enumerate(('#2c5fa8', '#c0392b')):
+                q0 = ctx.sp(pk + Rc @ V(-0.04 + k * 0.05, -0.06, 0.01)); q1 = ctx.sp(pk + Rc @ V(-0.04 + k * 0.05, 0.03, 0.01))
+                textra += f'<path d="M{f(q0[0])},{f(q0[1])} L{f(q1[0])},{f(q1[1])}" stroke="{pc_}" stroke-width="{f(ctx.lw * 2.2)}" stroke-linecap="round"/>'
+            textra += f'<path d="{P(pp)}" fill="{c.shirt}" stroke="{INK}" stroke-width="{f(ctx.lw * 0.9)}"/>'
+    svg += group(ctx, tparts, extra=textra)
+    for s in front_legs:
+        svg += leg_svgs[s][0]
+    # ---- head
+    head_svg, hinfo = build_head(ctx, c, cid, hc, Rh, F, hair_back if facing_away else None)
+    arms_over_head = [s for s in front_arms if (max(arms[s][0][2], arms[s][1][2]) > hc[2] + 0.12 and arms[s][1][1] < hc[1] + 0.6)
+                      or (arms[s][1][1] < neck1[1] and arms[s][1][2] > hc[2] - 0.12)]
+    arms_mid = [s for s in front_arms if s not in arms_over_head]
+    arms_mid.sort(key=lambda s: arms[s][1][2])
+    for s in arms_mid:
+        svg += armsvg(s, True)
+        svg += _cap(ctx, c, sh[s])
+    svg += head_svg
+    for s in arms_over_head:
+        svg += armsvg(s, True)
+        svg += _cap(ctx, c, sh[s])
+    info = dict(head=hc, wrist={s: arms[s][1] for s in arms}, ctx=ctx, Rh=Rh, ankles={s: legs[s][2] for s in legs}, pel=pel)
+    return svg, info
+
+
+def _cap(ctx, c, S):
+    """hide the near-shoulder root seam: small shirt-colour cap over the arm root."""
+    x, y = ctx.sp(S)
+    r = c.sh_r * ctx.s * 0.78
+    return f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" fill="{c.shirt}"/>'
+
+
+def build_head(ctx, c, cid, hc, Rh, F, hair_back_after):
+    sk, ss = c.skin, c.skin_s
+    zf = (Rh @ V(0, 0, 1))[2]           # face toward camera
+    xax = Rh @ V(1, 0, 0); yax = Rh @ V(0, 1, 0)
+    ux = unit(np.array([xax[0], xax[1]])) if abs(xax[0]) + abs(xax[1]) > 1e-3 else np.array([1.0, 0])
+    uy = unit(np.array([yax[0], yax[1]]))
+    jaw = F.get('jaw', 0.0); cheek = F.get('cheek', 0.0)
+    out = ''
+    # ears behind the head
+    ear_parts_after = []
+    pre = []
+    for k, (cc, rr) in enumerate(c.ears):
+        C = hc + Rh @ V(*cc)
+        p = ell_part(ctx, C, Rh, rr, sk, ss, f'{cid}ear{k}', 0.03)
+        if C[2] > hc[2] + 0.02:
+            ear_parts_after.append((p, C, cc))
+        else:
+            pre.append(p)
+    hp = []
+    for k, (cc, rr) in enumerate(c.head):
+        cc = list(cc)
+        if k in (1, 2):
+            cc[1] -= cheek * 0.04
+        if k == 3:
+            cc[1] += jaw * 0.10
+        hp.append(ell_part(ctx, hc + Rh @ V(*cc), Rh, rr, sk, ss, f'{cid}hd{k}', 0.022))
+    nb = c.nose.get('blob')
+    if nb:
+        hp.append(ell_part(ctx, hc + Rh @ V(*nb[0]), Rh, nb[1], sk, ss, f'{cid}nb', 0.02))
+    if pre:
+        out += group(ctx, pre)
+    # head silhouette with a contour shadow, plus hair cast shadow on the forehead
+    cid_h = ctx.id()
+    out += group(ctx, hp, shade_k=0.17)
+    clip = f'<clipPath id="h{cid_h}">' + ''.join(f'<path d="{P(p.poly)}"/>' for p in hp) + '</clipPath>'
+    hf_parts = []
+    for k, (cc, rr) in enumerate(c.hair_front):
+        C = hc + Rh @ V(*cc)
+        if C[2] > hc[2] - 0.12 or hair_back_after is not None:
+            hf_parts.append(ell_part(ctx, C, Rh, rr, c.hair, c.hair_s, f'{cid}hf{k}', 0.04))
+    if hf_parts and hair_back_after is None:
+        lx, ly = ctx.light
+        sh = ''.join(f'<path d="{P([(x - lx * 0.10 * p.r, y + 0.16 * p.r) for x, y in p.poly])}" fill="{ss}"/>' for p in hf_parts)
+        out += clip + f'<g clip-path="url(#h{cid_h})">{sh}</g>'
+    # near ears in front of the head
+    for p, C, cc in ear_parts_after:
+        out += group(ctx, [p])
+        en = Rh @ unit(V(cc[0], 0, 0))
+        if en[2] > 0.15:
+            ex, ey = ctx.sp(C); s_ = ctx.s
+            sgn = 1 if cc[0] > 0 else -1
+            out += taper([(ex + ux[0] * sgn * 0.01 * s_ + uy[0] * -0.06 * s_, ey + uy[1] * -0.06 * s_),
+                          (ex - ux[0] * sgn * 0.035 * s_, ey + 0.0 * s_), (ex + ux[0] * sgn * 0.005 * s_ + uy[0] * 0.05 * s_, ey + uy[1] * 0.05 * s_)], ctx.lw * 0.9)
+    # ---- face decals
+    if zf > -0.30:
+        out += face_decals(ctx, c, cid, hc, Rh, F, ux, uy)
+    # ---- hair front / cap over everything when seen from behind
+    if hair_back_after is not None:
+        out += group(ctx, hair_back_after + hf_parts)
+    elif hf_parts:
+        out += group(ctx, hf_parts)
+    if 'glasses' in c.extras and zf > -0.1:
+        out += glasses(ctx, c, hc, Rh)
+    if F.get('sweat'):
+        p = ctx.sp(hc + Rh @ V(-0.36, -0.30, 0.30))
+        r = 0.05 * ctx.s
+        out += f'<path d="M{f(p[0])},{f(p[1] - r * 1.6)} Q{f(p[0] + r)},{f(p[1])} {f(p[0])},{f(p[1] + r)} Q{f(p[0] - r)},{f(p[1])} {f(p[0])},{f(p[1] - r * 1.6)} Z" fill="#cdeefa" stroke="{INK}" stroke-width="{f(ctx.lw * 0.8)}"/>'
+    return out, None
+
+
+def surf_normal(c, p):
+    a, b, cc = c.face_r
+    return unit(V(p[0] / a ** 2, p[1] / b ** 2, p[2] / cc ** 2))
+
+
+def face_decals(ctx, c, cid, hc, Rh, F, ux, uy):
+    out = ''
+    s = ctx.s; lw = ctx.lw
+    jaw = F.get('jaw', 0.0); cheek = F.get('cheek', 0.0)
+    roll = math.atan2(ux[1], ux[0])
+    look = F.get('look')
+    # eyes: far first
+    eyes = []
+    for k, (cc, rx, ry) in enumerate(c.eyes):
+        C = hc + Rh @ V(*cc)
+        nz = (Rh @ surf_normal(c, cc))[2]
+        eyes.append((C[2], k, C, rx, ry, nz, cc))
+    eyes.sort()
+    st = F['eyes']
+    pr_offsets = {}
+    for z, k, C, rx, ry, nz, cc in eyes:
+        if nz < 0.12:
+            continue
+        sx = max(0.30, nz) ** 0.75
+        ex, ey = ctx.sp(C)
+        # gaze
+        if look is None:
+            g = V(0, 0, 1)
+        elif isinstance(look, str) and look == 'cam':
+            g = V(0, 0, 1)
+        else:
+            g = unit(V(*look) - C) if len(look) == 3 else V(look[0], look[1], 0.6)
+        gx = np.dot(g, Rh @ V(1, 0, 0)); gy = np.dot(g, Rh @ V(0, 1, 0))
+        pup = (gx * 1.6, gy * 1.5)
+        est = st
+        if st == 'angry' and cc[0] < 0:
+            est = 'angry'
+        lid_squeeze = cheek * 0.35
+        angle = roll + (0.0)
+        e_ry = ry * s * (1 - lid_squeeze)
+        e_svg_ang = angle
+        if st in ('angry', 'sad'):
+            # mirror lid slant for the right eye so the inner corners agree
+            if cc[0] < 0:
+                e_svg = eye_svg(ex, ey, rx * s * sx, e_ry, e_svg_ang + math.pi, est, (-pup[0], -pup[1]), c.lid, lw, ctx)
+            else:
+                e_svg = eye_svg(ex, ey, rx * s * sx, e_ry, e_svg_ang, est, pup, c.lid, lw, ctx)
+        else:
+            e_svg = eye_svg(ex, ey, rx * s * sx, e_ry, e_svg_ang, est, pup, c.lid, lw, ctx)
+        out += e_svg
+        pr_offsets[k] = (ex, ey, rx * s * sx, e_ry)
+    # brows
+    rz, tl, asy = F['brows']
+    for z, k, C, rx, ry, nz, cc in eyes:
+        if k not in pr_offsets or F['eyes'] in ('closed',) and False:
+            continue
+        ex, ey, erx, ery = pr_offsets[k]
+        inner = -1 if cc[0] > 0 else 1         # toward the nose in head x
+        lift = (ry * 1.25 + 0.05 + rz * 0.05 + (asy * 0.05 if cc[0] < 0 else 0)) * s
+        if F['eyes'] == 'wide':
+            lift += 0.03 * s
+        bc = np.array([ex, ey]) - uy * lift
+        bw = erx * (1.05 if c.brow == 'wedge' else 1.15)
+        pin = bc + ux * inner * bw * 0.55 + uy * tl * 0.06 * s
+        pout = bc - ux * inner * bw * 0.55 - uy * tl * 0.015 * s
+        mid = (pin + pout) / 2 - uy * (0.03 * s) - uy * tl * 0.01 * s
+        wdt = {'wedge': 0.050, 'bushy': 0.060, 'line': 0.018}[c.brow] * s
+        out += taper(bez(tuple(pout), tuple(mid), tuple(pin)), wdt, ink=c.hair if c.brow == 'bushy' else INK, ends=0.35)
+        if c.brow == 'bushy':
+            out += taper(bez(tuple(pout), tuple(mid), tuple(pin)), wdt * 0.35, ends=0.35)
+    # crease lines (adult)
+    zf = (Rh @ V(0, 0, 1))[2]
+    if 'crease' in c.extras and zf > 0.3:
+        for k in range(2):
+            a = ctx.sp(hc + Rh @ V(-0.12, -0.38 - k * 0.06, 0.36)); b = ctx.sp(hc + Rh @ V(0.14, -0.39 - k * 0.06, 0.36))
+            m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.02 * s)
+            out += taper(bez(a, m, b), lw * 0.7)
+    # nose
+    ns = c.nose
+    tipL = V(*ns['at']); tip = hc + Rh @ tipL
+    nz = (Rh @ surf_normal(c, tipL))[2]
+    facing = np.sign((Rh @ V(0, 0, 1))[0]) or 1.0
+    if nz > 0.05:
+        tx, ty = ctx.sp(tip)
+        if ns['style'] == 'mark':
+            d = 0.05 * s
+            out += taper(bez((tx - facing * d * 0.6 * (0.3 + abs(zf)), ty - d * 1.0), (tx + facing * d * 0.9, ty - d * 0.1), (tx - facing * d * 0.2, ty + d * 0.45)), lw * 1.1)
+        else:
+            br = ctx.sp(hc + Rh @ V(*ns['bridge']))
+            side = -facing if abs(zf) < 0.97 else 1.0
+            ctrl = (br[0] + (tx - br[0]) * 0.5 + side * 0.025 * s, br[1] + (ty - br[1]) * 0.5)
+            out += taper(bez(br, ctrl, (tx, ty)), lw * 1.15, ends=0.3)
+            out += taper(bez((tx, ty), (tx + facing * 0.01 * s, ty + 0.04 * s), (tx - facing * 0.06 * s, ty + 0.035 * s)), lw * 1.1)
+    # mouth
+    mc, mw = c.mouth
+    mcl = V(mc[0], mc[1] + jaw * 0.09, mc[2])
+    M3 = hc + Rh @ mcl
+    mnz = (Rh @ surf_normal(c, mcl))[2]
+    if mnz > -0.08:
+        sx = max(0.42, mnz)
+        Mx, My = ctx.sp(M3)
+        name = F['mouth']
+        w = mw * s * (1 + 0.25 * jaw)
+        out += mouth_svg(name, (Mx, My), tuple(ux), tuple(uy), w, lw, sx, c.teeth, ctx)
+        if 'stache' in c.extras:
+            out += stache(ctx, c, hc, Rh, mcl, sx, ux, uy)
+        if 'stubble' in c.extras:
+            rng = np.random.RandomState(7)
+            for _ in range(16):
+                u, v = rng.uniform(-0.28, 0.28), rng.uniform(0.38, 0.50)
+                q = hc + Rh @ V(u, v + jaw * 0.08, 0.30)
+                if (Rh @ surf_normal(c, (u, v, 0.3)))[2] > 0.15:
+                    qx, qy = ctx.sp(q)
+                    out += f'<circle cx="{f(qx)}" cy="{f(qy)}" r="{f(lw * 0.55)}" fill="{INK}" opacity="0.7"/>'
+        # cheek crease on the near side
+        cs = 1 if (Rh @ V(1, 0, 0))[2] < 0 else -1
+        cpt = hc + Rh @ V(mc[0] + cs * mw * 0.62, mc[1] - 0.05 - cheek * 0.03, mc[2] - 0.04)
+        if (Rh @ surf_normal(c, (cs * 0.3, mc[1], 0.35)))[2] > 0.25:
+            px, py = ctx.sp(cpt)
+            out += taper(bez((px + ux[0] * cs * 0.005 * s, py - 0.05 * s), (px + ux[0] * cs * 0.03 * s, py), (px, py + 0.045 * s)), lw * 0.85)
+    if F.get('blush'):
+        for sgn in (1, -1):
+            q = hc + Rh @ V(sgn * 0.30, 0.12, 0.36)
+            if (Rh @ surf_normal(c, (sgn * 0.3, 0.12, 0.36)))[2] > 0.2:
+                qx, qy = ctx.sp(q)
+                out += f'<ellipse cx="{f(qx)}" cy="{f(qy)}" rx="{f(0.08 * s)}" ry="{f(0.035 * s)}" fill="#e0646a" opacity="0.45"/>'
+    return out
+
+
+def stache(ctx, c, hc, Rh, mcl, sx, ux, uy):
+    s = ctx.s
+    M = np.array(ctx.sp(hc + Rh @ V(mcl[0], mcl[1] - 0.075, mcl[2] + 0.02)))
+    pts = [(-0.30, 0.05), (-0.22, -0.05), (-0.08, -0.08), (0.0, -0.05), (0.08, -0.08), (0.22, -0.05), (0.31, 0.06), (0.20, 0.04), (0.08, 0.02), (0.0, 0.035), (-0.08, 0.02), (-0.20, 0.04)]
+    poly = [tuple(M + ux * x * sx * s + uy * y * s) for x, y in pts]
+    from cz3 import P as _P
+    return f'<path d="{_P(poly)}" fill="{getattr(c, "stache_c", c.hair)}" stroke="{INK}" stroke-width="{f(ctx.lw)}" stroke-linejoin="round"/>' + \
+        ''.join(taper([tuple(M + ux * (x * sx) * s + uy * (-0.03) * s), tuple(M + ux * (x * sx + 0.02) * s + uy * 0.02 * s)], ctx.lw * 0.5) for x in (-0.18, -0.06, 0.08, 0.2))
+
+
+def glasses(ctx, c, hc, Rh):
+    out = ''
+    s = ctx.s; pts2 = []
+    for k, (cc, rx, ry) in enumerate(c.eyes):
+        nz = (Rh @ surf_normal(c, cc))[2]
+        if nz < 0.12:
+            continue
+        C = hc + Rh @ V(cc[0], cc[1], cc[2] + 0.06)
+        x, y = ctx.sp(C); sx = max(0.3, nz) ** 0.75
+        R = (rx + 0.02) * s
+        out += f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(R * sx)}" ry="{f(R * 0.95)}" fill="#cfe6ef" fill-opacity="0.18" stroke="{INK}" stroke-width="{f(ctx.lw * 1.3)}"/>'
+        pts2.append((x, y, R * sx))
+    if len(pts2) == 2:
+        (x0, y0, r0), (x1, y1, r1) = sorted(pts2)
+        out += taper([(x0 + r0 * 0.95, y0 - 0.01 * s), ((x0 + x1) / 2, (y0 + y1) / 2 - 0.03 * s), (x1 - r1 * 0.95, y1 - 0.01 * s)], ctx.lw * 1.2, ends=0)
+    return out
+
+
+PHONE_SCREEN = {}
+
+
+def phone_svg(ctx, c, W, fd, n, side, screen=None):
+    """phone held in the palm: back plate on the palm, screen facing out of the palm side."""
+    L = c.hand
+    fdir = unit(fd); nn = unit(n - fdir * np.dot(n, fdir)); t = unit(np.cross(nn, fdir))
+    C = W + fdir * 0.42 * L + nn * 0.09 * L
+    hh, hw = 0.62 * L, 0.33 * L
+    corners = [C + fdir * a * hh + t * b * hw for a, b in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+    pts = [ctx.sp(p) for p in corners]
+    out = f'<path d="{P(pts)}" fill="#2b2f3a" stroke="{INK}" stroke-width="{f(ctx.lw * 1.2)}" stroke-linejoin="round"/>'
+    if nn[2] > 0.05:
+        inner = [C + fdir * a * hh * 0.86 + t * b * hw * 0.80 for a, b in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+        col = PHONE_SCREEN.get('col', '#bfe3f2')
+        out += f'<path d="{P([ctx.sp(p) for p in inner])}" fill="{col}"/>'
+    return out
