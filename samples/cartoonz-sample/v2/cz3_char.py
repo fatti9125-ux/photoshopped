@@ -92,6 +92,104 @@ CAST['mamaji'] = Spec(
 )
 
 
+# ------------------------------------------------------------------ PAPA (lanky, long head, side-part hair, thin moustache)
+CAST['papa'] = Spec(
+    name='Papa',
+    skin='#c98c62', skin_s='#a66d47', lid='#bd7f56',
+    shirt='#6f9fd0', shirt_s='#527fb0', band=None,
+    pants='#5d5f6b', pants_s='#464852', shoe='#3a2a22', shoe_s='#281c16',
+    hair='#1f1a1d', hair_s='#120e10', stache_c='#1f1a1d',
+    hip_h=1.18, hip_w=0.12, foot_h=0.05, thigh=0.57, shin=0.56, leg_r=(0.105, 0.080, 0.060),
+    torso=[('pel', (0, -0.04, 0.0), (0.27, 0.15, 0.22), 'pants'),
+           ('ch', (0, -0.32, 0.02), (0.29, 0.30, 0.22), 'shirt'),
+           ('ch', (0, -0.66, 0.0), (0.33, 0.24, 0.22), 'shirt')],
+    band_y=None,
+    sh_w=0.30, sh_y=0.80, sh_r=0.10, neck_y=0.90, neck_len=0.16, neck_r=0.075,
+    upper=0.44, fore=0.40, arm_r=(0.090, 0.075, 0.058), hand=0.27, sleeve=0.45, shorts=1.0,
+    head_off=(0, -0.55, 0.03),
+    head=[((0.0, -0.18, -0.02), (0.36, 0.48, 0.40)),            # long narrow cranium
+          ((-0.15, 0.14, 0.10), (0.24, 0.30, 0.28)),
+          ((0.16, 0.13, 0.10), (0.25, 0.31, 0.28)),
+          ((0.02, 0.40, 0.12), (0.20, 0.17, 0.22))],            # long chin
+    face_r=(0.38, 0.55, 0.42),
+    ears=[((0.37, 0.0, -0.04), (0.07, 0.13, 0.06)), ((-0.36, 0.01, -0.04), (0.07, 0.13, 0.06))],
+    nose=dict(style='long', at=(0.03, 0.17, 0.52), bridge=(0.02, -0.06, 0.42), blob=((0.03, 0.13, 0.45), (0.06, 0.12, 0.10))),
+    eyes=[((0.135, -0.10, 0.37), 0.115, 0.075), ((-0.12, -0.09, 0.38), 0.105, 0.07)],
+    mouth=((0.03, 0.36, 0.37), 0.36), teeth='plain',
+    brow='line',
+    hair_cap=[((0.0, -0.40, -0.08), (0.39, 0.26, 0.40)), ((0.0, -0.20, -0.28), (0.37, 0.34, 0.24))],
+    hair_front=[((-0.18, -0.55, 0.20), (0.24, 0.12, 0.17)), ((0.12, -0.58, 0.16), (0.26, 0.12, 0.18)),
+                ((0.33, -0.40, 0.08), (0.09, 0.15, 0.13)), ((-0.33, -0.38, 0.08), (0.08, 0.14, 0.13))],
+    extras=['stache', 'crease', 'pocket'],
+)
+
+# ------------------------------------------------------------------ MUMMY (round face, low bun, bindi, green kurta)
+CAST['mummy'] = Spec(
+    name='Mummy',
+    skin='#d79a72', skin_s='#b97a52', lid='#cc8e66',
+    shirt='#3f9a78', shirt_s='#2f7a5e', band=None,
+    pants='#efe2c4', pants_s='#d2c19e', shoe='#8a3b2f', shoe_s='#6a2c22',
+    hair='#231a1e', hair_s='#150f12',
+    hip_h=0.92, hip_w=0.14, foot_h=0.05, thigh=0.44, shin=0.43, leg_r=(0.12, 0.09, 0.065),
+    torso=[('pel', (0, -0.04, 0.0), (0.33, 0.18, 0.26), 'pants'),
+           ('ch', (0, -0.28, 0.06), (0.36, 0.28, 0.30), 'shirt'),
+           ('ch', (0, -0.62, 0.02), (0.33, 0.24, 0.25), 'shirt'),
+           ('pel', (0, 0.14, 0.02), (0.38, 0.30, 0.30), 'shirt')],    # long kurta over the hips
+    band_y=None,
+    sh_w=0.29, sh_y=0.76, sh_r=0.11, neck_y=0.83, neck_len=0.09, neck_r=0.085,
+    upper=0.36, fore=0.33, arm_r=(0.105, 0.088, 0.066), hand=0.26, sleeve=1.2, shorts=1.0,
+    head_off=(0, -0.45, 0.03),
+    head=[((0.0, -0.10, -0.02), (0.44, 0.42, 0.42)),            # round cranium
+          ((-0.20, 0.13, 0.11), (0.28, 0.27, 0.28)),
+          ((0.21, 0.13, 0.11), (0.29, 0.28, 0.28)),
+          ((0.02, 0.29, 0.13), (0.24, 0.15, 0.22))],
+    face_r=(0.46, 0.46, 0.44),
+    ears=[((0.45, 0.04, -0.05), (0.065, 0.11, 0.05)), ((-0.44, 0.05, -0.05), (0.065, 0.11, 0.05))],
+    nose=dict(style='mark', at=(0.02, 0.10, 0.47), blob=((0.02, 0.09, 0.41), (0.065, 0.055, 0.065))),
+    eyes=[((0.17, -0.05, 0.40), 0.150, 0.115), ((-0.15, -0.04, 0.41), 0.140, 0.108)],
+    mouth=((0.03, 0.25, 0.41), 0.38), teeth='plain',
+    brow='line', lips='#a8434a',
+    hair_cap=[((0.0, -0.24, -0.10), (0.48, 0.30, 0.46)), ((0.0, 0.02, -0.30), (0.46, 0.40, 0.26)),
+              ((0.0, 0.02, -0.56), (0.20, 0.17, 0.16))],              # low bun at the back
+    hair_front=[((-0.22, -0.40, 0.22), (0.27, 0.13, 0.18)), ((0.22, -0.40, 0.22), (0.27, 0.13, 0.18)),
+                ((-0.42, -0.14, 0.06), (0.10, 0.22, 0.14)), ((0.43, -0.14, 0.06), (0.10, 0.22, 0.14))],
+    extras=['bindi', 'earrings'],
+)
+
+# ------------------------------------------------------------------ BUA (voice-note philosopher: stout, broad squat head, top-knot, purple)
+CAST['bua'] = Spec(
+    name='Bua',
+    skin='#b87a52', skin_s='#955c38', lid='#ad6f48',
+    shirt='#8a4fa3', shirt_s='#6c3a82', band=None,
+    pants='#e78fb0', pants_s='#c76f90', shoe='#c89a3a', shoe_s='#a07a26',
+    hair='#2a2024', hair_s='#181215',
+    hip_h=0.86, hip_w=0.17, foot_h=0.05, thigh=0.40, shin=0.40, leg_r=(0.15, 0.11, 0.075),
+    torso=[('pel', (0, -0.04, 0.0), (0.42, 0.22, 0.34), 'pants'),
+           ('ch', (0, -0.30, 0.12), (0.50, 0.36, 0.44), 'shirt'),     # big belly
+           ('ch', (0, -0.66, 0.02), (0.42, 0.26, 0.32), 'shirt'),
+           ('pel', (0, 0.12, 0.04), (0.47, 0.28, 0.36), 'shirt')],
+    band_y=None,
+    sh_w=0.36, sh_y=0.80, sh_r=0.14, neck_y=0.85, neck_len=0.06, neck_r=0.12,
+    upper=0.34, fore=0.31, arm_r=(0.135, 0.11, 0.080), hand=0.26, sleeve=1.1, shorts=1.0,
+    head_off=(0, -0.42, 0.04),
+    head=[((0.0, -0.06, -0.03), (0.50, 0.36, 0.44)),            # broad squat cranium
+          ((-0.27, 0.15, 0.10), (0.30, 0.27, 0.28)),
+          ((0.28, 0.15, 0.10), (0.31, 0.28, 0.28)),
+          ((0.02, 0.28, 0.13), (0.34, 0.16, 0.26))],            # double-chin jaw
+    face_r=(0.52, 0.42, 0.46),
+    ears=[((0.52, 0.05, -0.05), (0.065, 0.11, 0.05)), ((-0.51, 0.06, -0.05), (0.065, 0.11, 0.05))],
+    nose=dict(style='long', at=(0.02, 0.13, 0.50), bridge=(0.02, -0.02, 0.44), blob=((0.02, 0.12, 0.45), (0.10, 0.08, 0.09))),
+    eyes=[((0.19, -0.06, 0.40), 0.12, 0.08), ((-0.17, -0.05, 0.41), 0.11, 0.075)],
+    mouth=((0.03, 0.27, 0.44), 0.46), teeth='plain',
+    brow='bushy', lips='#7d2f3c',
+    hair_cap=[((0.0, -0.20, -0.10), (0.53, 0.26, 0.46)), ((0.0, 0.0, -0.30), (0.50, 0.34, 0.26))],
+    hair_front=[((-0.25, -0.33, 0.22), (0.30, 0.12, 0.18)), ((0.26, -0.33, 0.22), (0.30, 0.12, 0.18)),
+                ((0.0, -0.56, 0.0), (0.21, 0.17, 0.19)),               # top-knot
+                ((-0.49, -0.10, 0.04), (0.09, 0.18, 0.13)), ((0.50, -0.10, 0.04), (0.09, 0.18, 0.13))],
+    extras=['bindi', 'earrings', 'bangles'],
+)
+
+
 # ------------------------------------------------------------------ hands
 CURL = {  # (index, middle, ring, little) curl deg pairs, thumb mode
     'relax': ([(12, 18), (14, 20), (16, 24), (20, 28)], 'side'),
@@ -188,6 +286,10 @@ def mouth_svg(name, M, ux, uy, w, lw, sx, key, ctx):
         return tl(bez((-0.55, 0.06), (0.15, 0.16), (0.72, -0.16))) + tl([(0.80, -0.24), (0.68, -0.12)], 0.7)
     if name == 'frown':
         return tl(bez((-0.62, 0.10), (0.0, -0.12), (0.64, 0.12)))
+    if name == 'flat':
+        return tl([(-0.55, 0.0), (0.0, 0.01), (0.56, -0.01)], 1.15) + tl([(-0.62, -0.05), (-0.52, 0.03)], 0.6)
+    if name == 'wobble':
+        return tl([(-0.55, 0.10), (-0.30, 0.0), (-0.10, 0.06), (0.10, -0.02), (0.30, 0.05), (0.56, 0.12)])
     shapes = {  # cavity outline points (local), teeth band top/bottom, tongue
         'small': ([(-0.34, 0.0), (0.0, -0.12), (0.36, 0.0), (0.0, 0.22)], 0.07, 0, 0),
         'e': ([(-0.66, -0.04), (0.0, -0.12), (0.68, -0.05), (0.40, 0.12), (-0.38, 0.12)], 0.11, 0, 0),
@@ -198,6 +300,8 @@ def mouth_svg(name, M, ux, uy, w, lw, sx, key, ctx):
         'clench': ([(-0.62, -0.10), (0.0, -0.15), (0.64, -0.10), (0.60, 0.14), (0.0, 0.18), (-0.60, 0.13)], 0.15, 0.15, 0),
         'laugh': ([(-0.74, -0.16), (0.0, -0.20), (0.76, -0.18), (0.52, 0.42), (0.0, 0.58), (-0.50, 0.42)], 0.14, 0, 1),
         'scream': ([(-0.56, -0.20), (0.0, -0.30), (0.58, -0.20), (0.50, 0.70), (0.0, 0.92), (-0.48, 0.70)], 0.13, 0.10, 1),
+        'grimace': ([(-0.86, -0.14), (-0.30, -0.22), (0.30, -0.20), (0.88, -0.16), (0.80, 0.18), (0.0, 0.26), (-0.78, 0.18)], 0.17, 0.17, 0),
+        'yell': ([(-0.80, -0.30), (0.0, -0.42), (0.82, -0.30), (0.72, 0.85), (0.0, 1.15), (-0.70, 0.85)], 0.15, 0.12, 1),
     }
     pts, tt, tb, tg = shapes.get(name, shapes['small'])
     from cz3 import capsule2d as _c  # noqa
@@ -240,6 +344,8 @@ def eye_svg(cx, cy, rx, ry, ang, state, pup, lidc, lw, ctx, upper_k=1.0):
 
     def T(x, y):
         return (cx + x * ca - y * sa, cy + x * sa + y * ca)
+    if state == 'squeeze':
+        return taper([T(-rx * 0.85, -ry * 0.80), T(rx * 0.75, -ry * 0.05), T(-rx * 0.85, ry * 0.70)], lw * 2.8, ends=0.25)
     if state in ('closed', 'happy'):
         k = -1 if state == 'happy' else 1
         return taper([T(*p) for p in bez((-rx * 0.95, 0), (0, k * ry * 0.55), (rx * 0.95, 0))], lw * 1.7)
@@ -524,7 +630,7 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
     if zc > 0.1:
         textra += taper(colp, ctx.lw * 1.0)
     # kurta placket / pocket
-    if cid == 'mamaji' and zc > 0.2:
+    if (cid == 'mamaji' or 'placket' in c.extras) and zc > 0.2:
         a = pel + Rc @ V(0.0, -0.80, 0.27); b = pel + Rc @ V(0.0, -0.42, 0.40)
         textra += taper([ctx.sp(a), ctx.sp(b)], ctx.lw * 0.8)
         for k in range(3):
@@ -538,6 +644,13 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
                 q0 = ctx.sp(pk + Rc @ V(-0.04 + k * 0.05, -0.06, 0.01)); q1 = ctx.sp(pk + Rc @ V(-0.04 + k * 0.05, 0.03, 0.01))
                 textra += f'<path d="M{f(q0[0])},{f(q0[1])} L{f(q1[0])},{f(q1[1])}" stroke="{pc_}" stroke-width="{f(ctx.lw * 2.2)}" stroke-linecap="round"/>'
             textra += f'<path d="{P(pp)}" fill="{c.shirt}" stroke="{INK}" stroke-width="{f(ctx.lw * 0.9)}"/>'
+    if 'pocket' in c.extras and zc > 0.2:
+        pk = pel + Rc @ V(0.16, -0.70, 0.22)
+        if (Rc @ V(0.3, 0, 1))[2] > 0.1:
+            pp = [ctx.sp(pk + Rc @ V(dx, dy, 0)) for dx, dy in ((-0.08, 0), (0.08, 0), (0.08, 0.11), (0.0, 0.14), (-0.08, 0.11))]
+            textra += f'<path d="{P(pp)}" fill="{c.shirt}" stroke="{INK}" stroke-width="{f(ctx.lw * 0.8)}"/>'
+        a = pel + Rc @ V(0.0, -0.86, 0.22); b = pel + Rc @ V(0.0, -0.30, 0.25)
+        textra += taper([ctx.sp(a), ctx.sp(b)], ctx.lw * 0.7)
     torso_geom = L.unite([p.poly for p in tparts if p.fill == c.shirt])
     for s in back_legs:
         svg += leg_svgs[s][0]
@@ -608,8 +721,9 @@ def build_head(ctx, c, cid, hc, Rh, F, hair_back_after):
         cc = list(cc)
         if k in (1, 2):
             cc[1] -= cheek * 0.04
-        if k == 3:
-            cc[1] += jaw * 0.10
+        if k == 3:       # jaw drop stretches the chin mass itself (E3/E4 silhouette change), not just the mouth
+            cc[1] += jaw * 0.16
+            rr = (rr[0] * (1 + 0.10 * jaw), rr[1] * (1 + 0.85 * jaw), rr[2])
         hp.append(ell_part(ctx, hc + Rh @ V(*cc), Rh, rr, sk, ss, f'{cid}hd{k}', 0.022))
     nb = c.nose.get('blob')
     if nb:
@@ -638,6 +752,12 @@ def build_head(ctx, c, cid, hc, Rh, F, hair_back_after):
             sgn = 1 if cc[0] > 0 else -1
             out += taper([(ex + ux[0] * sgn * 0.01 * s_ + uy[0] * -0.06 * s_, ey + uy[1] * -0.06 * s_),
                           (ex - ux[0] * sgn * 0.035 * s_, ey + 0.0 * s_), (ex + ux[0] * sgn * 0.005 * s_ + uy[0] * 0.05 * s_, ey + uy[1] * 0.05 * s_)], ctx.lw * 0.9)
+    if 'earrings' in c.extras:
+        for k, (cc, rr) in enumerate(c.ears):
+            C = hc + Rh @ V(cc[0], cc[1] + rr[1] * 1.05, cc[2] + 0.02)
+            if C[2] > hc[2] - 0.15:
+                ex, ey = ctx.sp(C)
+                out += f'<circle cx="{f(ex)}" cy="{f(ey + 0.03 * ctx.s)}" r="{f(0.035 * ctx.s)}" fill="#e8b93a" stroke="{INK}" stroke-width="{f(ctx.lw * 0.7)}"/>'
     # ---- face decals
     if zf > -0.30:
         out += face_decals(ctx, c, cid, hc, Rh, F, ux, uy)
@@ -648,11 +768,42 @@ def build_head(ctx, c, cid, hc, Rh, F, hair_back_after):
         out += group(ctx, hf_parts)
     if 'glasses' in c.extras and zf > -0.1:
         out += glasses(ctx, c, hc, Rh)
+    ph = F.get('phones')
+    if ph is not None:
+        out += headphones(ctx, c, hc, Rh, ph)
     if F.get('sweat'):
         p = ctx.sp(hc + Rh @ V(-0.36, -0.30, 0.30))
         r = 0.05 * ctx.s
         out += f'<path d="M{f(p[0])},{f(p[1] - r * 1.6)} Q{f(p[0] + r)},{f(p[1])} {f(p[0])},{f(p[1] + r)} Q{f(p[0] - r)},{f(p[1])} {f(p[0])},{f(p[1] - r * 1.6)} Z" fill="#cdeefa" stroke="{INK}" stroke-width="{f(ctx.lw * 0.8)}"/>'
     return out, None
+
+
+def headphone_cups(c, hc, Rh, k):
+    """world positions of the two cups: k=0 resting round the neck, k=1 over the ears."""
+    out = []
+    for cc, rr in c.ears:
+        on = np.array(cc, float) + np.array([np.sign(cc[0]) * 0.05, 0.0, 0.02])
+        off = np.array([np.sign(cc[0]) * 0.27, 0.50, 0.16])
+        out.append(hc + Rh @ V(*(off + (on - off) * k)))
+    return out
+
+
+def headphones(ctx, c, hc, Rh, k):
+    cups = headphone_cups(c, hc, Rh, k)
+    top = min([cc[1] - rr[1] for cc, rr in c.hair_cap + c.hair_front] + [-c.face_r[1]]) - 0.04
+    # band: over the crown when on, a loose loop under the chin when round the neck
+    pts = []
+    for th in np.linspace(0, math.pi, 18):
+        ex = c.ears[0][0][0] * 1.08
+        on = V(ex * math.cos(th), c.ears[0][0][1] + (top - c.ears[0][0][1]) * math.sin(th), -0.02)
+        off = V(0.27 * math.cos(th), 0.50 + 0.16 * math.sin(th), 0.20)
+        pts.append(ctx.sp(hc + Rh @ (off + (on - off) * k)))
+    out = taper(pts, ctx.lw * 3.2, ink=INK, ends=0) + taper(pts, ctx.lw * 1.8, ink='#c0392b', ends=0)
+    for C in cups:
+        x, y = ctx.sp(C); r = 0.11 * ctx.s
+        out += f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(r * 0.8)}" ry="{f(r)}" fill="#c0392b" stroke="{INK}" stroke-width="{f(ctx.lw * 1.1)}"/>'
+        out += f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(r * 0.42)}" ry="{f(r * 0.6)}" fill="#2a2d35"/>'
+    return out
 
 
 def surf_normal(c, p):
@@ -693,10 +844,13 @@ def face_decals(ctx, c, cid, hc, Rh, F, ux, uy):
         if st == 'angry' and cc[0] < 0:
             est = 'angry'
         lid_squeeze = cheek * 0.35
+        ek = F.get('eyek')
+        if ek:
+            rx = rx * ek[k]; ry = ry * ek[k]
         angle = roll + (0.0)
         e_ry = ry * s * (1 - lid_squeeze)
         e_svg_ang = angle
-        if st in ('angry', 'sad'):
+        if st in ('angry', 'sad', 'squeeze'):
             # mirror lid slant for the right eye so the inner corners agree
             if cc[0] < 0:
                 e_svg = eye_svg(ex, ey, rx * s * sx, e_ry, e_svg_ang + math.pi, est, (-pup[0], -pup[1]), c.lid, lw, ctx)
@@ -732,6 +886,16 @@ def face_decals(ctx, c, cid, hc, Rh, F, ux, uy):
             a = ctx.sp(hc + Rh @ V(-0.12, -0.38 - k * 0.06, 0.36)); b = ctx.sp(hc + Rh @ V(0.14, -0.39 - k * 0.06, 0.36))
             m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.02 * s)
             out += taper(bez(a, m, b), lw * 0.7)
+    if 'bindi' in c.extras:
+        bl = V(0.02, -0.25 if cid != 'bua' else -0.22, 0.0)
+        bl[2] = c.face_r[2] * math.sqrt(max(0.0, 1 - (bl[0] / c.face_r[0]) ** 2 - (bl[1] / c.face_r[1]) ** 2))
+        if (Rh @ surf_normal(c, bl))[2] > 0.2:
+            bx, by = ctx.sp(hc + Rh @ bl)
+            out += f'<circle cx="{f(bx)}" cy="{f(by)}" r="{f(0.032 * s)}" fill="#d1262f" stroke="{INK}" stroke-width="{f(lw * 0.5)}"/>'
+    if F.get('crease') and zf > 0.3:        # brow-knot creases (frustration / anger / disgust)
+        for k in (-1, 1):
+            a = ctx.sp(hc + Rh @ V(0.02 + k * 0.035, -0.26, 0.42)); b = ctx.sp(hc + Rh @ V(0.02 + k * 0.05, -0.16, 0.44))
+            out += taper([a, b], lw * 0.8)
     # nose
     ns = c.nose
     tipL = V(*ns['at']); tip = hc + Rh @ tipL

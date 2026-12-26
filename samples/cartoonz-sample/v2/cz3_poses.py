@@ -79,6 +79,20 @@ FACES = {
     'sleepy': dict(eyes='sleepy', mouth='small', brows=(-0.2, 0.0, 0)),
     'surprise': dict(eyes='wide', mouth='o', brows=(1.0, -0.2, 0), jaw=0.3),
     'deadpan': dict(eyes='half', mouth='rest', brows=(-0.1, 0.0, 0)),
+    # V4 additions: each changes lids/whites, brows, jaw/cheek and mouth together
+    'panic': dict(eyes='tiny', mouth='grimace', brows=(1.3, -1.2, 0.4), jaw=0.25, eyek=(1.25, 0.95), sweat=True),
+    'frustrated': dict(eyes='squeeze', mouth='grimace', brows=(-0.4, 1.4, 0), jaw=0.1, cheek=0.5, crease=True),
+    'disgust': dict(eyes='squint', mouth='flat', brows=(-0.2, 0.8, -1.2), cheek=0.6, crease=True, eyek=(0.8, 1.0), look=(0.5, 0.1)),
+    'annoyed': dict(eyes='half', mouth='flat', brows=(-0.3, 0.7, 0.0), look=(0.6, 0.0)),
+    'sad': dict(eyes='sad', mouth='wobble', brows=(0.5, -1.3, 0), look=(0.0, 0.6)),
+    'determined': dict(eyes='angry', mouth='smirk', brows=(-0.2, 1.0, 0), jaw=0.0),
+    'suspicious': dict(eyes='squint', mouth='flat', brows=(-0.1, 0.5, 1.6), eyek=(0.85, 1.15), look=(0.8, 0.0)),
+    'bored': dict(eyes='sleepy', mouth='flat', brows=(-0.3, 0.0, 0), look=(0.0, 0.3)),
+    'proud': dict(eyes='happy', mouth='smirk', brows=(0.5, -0.2, 0.6), cheek=0.6),
+    'sheepish': dict(eyes='open', mouth='grimace', brows=(0.6, -1.0, 0), blush=True, look=(-0.6, 0.3), eyek=(1.0, 0.9)),
+    'yell': dict(eyes='angry', mouth='yell', brows=(-0.5, 1.5, 0), jaw=0.9, crease=True),
+    'realize': dict(eyes='wide', mouth='small', brows=(1.2, -0.3, 0.8), jaw=0.15, eyek=(1.2, 0.9)),
+    'dreamy': dict(eyes='half', mouth='smile', brows=(0.8, -0.6, 0), cheek=0.5, look=(-0.3, -0.8)),
 }
 
 VISEMES = ['rest', 'mbp', 'small', 'e', 'a', 'o', 'u', 'fv', 'clench', 'smirk', 'laugh', 'scream']

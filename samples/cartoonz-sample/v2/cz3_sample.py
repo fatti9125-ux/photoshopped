@@ -1,6 +1,6 @@
-"""1-minute approval sample on the user's own VO (0-64 s of 'Family group chat').
+"""3-minute episode on the user's own VO (0-3:04 of 'Family group chat'); 0-64.6 s = the approved sample, rest in cz3_ep2.
 usage: python3 cz3_sample.py <vo48.wav> <outdir> [--frames a:b] [--only shotidx] [--still t1,t2,...]
-Cast (2 only, per the approval gate): BUNTY (narrator) and MAMAJI (the forwarder)."""
+Cast: BUNTY (narrator), MAMAJI (the forwarder), PAPA, MUMMY, BUA (the voice-note philosopher)."""
 import io, os, sys, math, json, subprocess
 import numpy as np, cairosvg
 from PIL import Image
@@ -16,11 +16,13 @@ from cz3_poses import POSES, arm
 from cz3_anim import Track, FaceTrack, LipSync, FPS
 from cz3 import f, Ry, V
 import cz3_grip as GR
+import cz3_sets2 as Z2
+import cz3_ep2
 
 VO = sys.argv[1]
 OUT = sys.argv[2]
 OW, OH = 1920, 1080
-DUR = 64.6
+DUR = 184.3
 LS = LipSync(VO)
 
 # ------------------------------------------------------------------ extra poses for this script
@@ -287,8 +289,8 @@ def shots():
                                                                             screen=('flower', '#ff8fc4')), pole=(0.5, 1.0, -0.2))), {'yaw': -8, 'head': (6, -4, 3)}, 10, 'io'),
                              (52.3, dict(POSES['sit'], armR=dict(grip=held(-8, (-0.34, -0.92, 0.50), s=(0.05, 0.10, 1.0), up=(1.0, 0.0, 0.0), aim=0.0,
                                                                            screen=('flower', '#ff8fc4')), pole=(0.5, 1.0, -0.2))), {'yaw': -8, 'head': (6, 6, -6)}, 9, 'io')],
-                            [(49.55, 'deadpan', {'look': tuple(Ry(-12) @ V(*READ_P))}), (50.2, 'deadpan', {'look': 'cam'}), (50.9, 'skeptical', {'look': 'cam'}),
-                             (52.3, 'deadpan', {'look': 'cam'})],
+                            [(49.55, 'annoyed', {'look': tuple(Ry(-12) @ V(*READ_P))}), (50.2, 'smug', {'look': 'cam'}), (50.9, 'suspicious', {'look': 'cam'}),
+                             (51.75, 'frustrated'), (52.5, 'deadpan', {'look': 'cam'})],
                             talk=True, seed=7, glow=None)]))
     # --- the forwarder
     mmx, msc2 = 1975, 330
@@ -305,10 +307,11 @@ def shots():
                             [(57.6, 'surprise', {'look': mlook(18, M_P)}), (58.6, 'happy', {'look': mlook(18, M_P)})], seed=10, glow=0.0, pings=57.85, src=(330, 330))],
                   over=lambda t: U.globe(t, 330, 330, 190, 57.65)))
     S.append(dict(t0=60.5, t1=62.6, ui=lambda t: U.chat_forward(t, 60.5)))
-    S.append(dict(t0=62.6, t1=DUR, set='living', cam=(1150, 560, 1650),
+    S.append(dict(t0=62.6, t1=64.6, set='living', cam=(1150, 560, 1650),
                   actors=[A('mamaji', mmx, mroot, msc2,
                             [(62.6, mpose(M_SHOW), {'yaw': 10, 'lean': 2}), (62.9, mpose(M_SHOW), {'yaw': 10, 'lean': 4, 'head': (6, -4, 4)}, 8)],
                             [(62.6, 'smug', {'look': 'cam'}), (62.9, 'smug', {'look': 'cam', 'brows': (0.6, 0.0, 1.2)})], seed=10, glow=None, burst=62.7)]))
+    S += cz3_ep2.shots2(globals())
     return S
 
 
@@ -339,7 +342,8 @@ PLATES = {}
 
 def plate(k, s):
     if k not in PLATES:
-        svg = {'room_day': Z.room_svg(False), 'room_night': Z.room_svg(True), 'court': Z.court_svg(), 'living': Z.living_svg(), 'jail': Z.jail_svg()}[s['set']]
+        svg = {'room_day': Z.room_svg, 'room_night': lambda: Z.room_svg(True), 'court': Z.court_svg, 'living': Z.living_svg, 'jail': Z.jail_svg,
+               'kitchen': Z2.kitchen_svg, 'bua': Z2.bua_svg}[s['set']]()
         PLATES[k] = np.asarray(Z.render_plate(svg, s['cam'], OW, OH)).astype(np.float32)
     return PLATES[k]
 
@@ -366,6 +370,12 @@ def actor_svg(a, t, k):
                 g['at'] = (at[0] + amp * math.sin(t * 71), at[1] + amp * math.sin(t * 53 + 1), at[2])
                 d['grip'] = g
                 pose[nm] = d
+    if a.get('phones') is not None:
+        F['phones'] = a['phones'](t)
+    ch = a.get('chatter')
+    if ch and ch[0] <= t < ch[1]:          # talking on her own (not the narrator's words): steady chatter visemes
+        seq = ['a', 'e', 'small', 'o', 'a', 'mbp', 'e', 'a', 'u', 'small']
+        F['mouth'] = seq[int(t * 9) % len(seq)] if F.get('mouth') not in ('laugh',) or int(t * 4) % 2 else 'laugh'
     if a['talk']:
         e = LS.energy(t)
         if e > 0.07:
@@ -403,7 +413,7 @@ def frame(i):
         im = rgba(svg)[..., :3]
     else:
         bg = plate(k, s).copy()
-        body = ''
+        body = s['bg_world'](t) if 'bg_world' in s else ''
         glows = []
         infos = []
         for a in s.get('actors', []):

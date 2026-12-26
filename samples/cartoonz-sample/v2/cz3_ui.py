@@ -147,18 +147,18 @@ def chat_flower(t, t0, text_t=None):
     return DEFS + phone_frame(inner, 'Mamaji', 'online', avatar='#c9c4bd')
 
 
-def title_stamp(t, t0, text, x=960, y=170, col='#e8b43a'):
+def title_stamp(t, t0, text, x=960, y=170, col='#e8b43a', fs=62):
     s = pop(t, t0, 0.18)
     if s <= 0:
         return ''
     k = 1 + 1.4 * max(0, 1 - (t - t0) / 0.12)
     sc = s * k if t - t0 < 0.12 else s
     ang = -4
-    w = 36 * len(text) + 90
+    w = fs * 0.66 * len(text) + 90
     out = f'<g transform="translate({x},{y}) rotate({ang}) scale({f(sc)})">'
     out += rr(-w / 2 + 10, -48 + 10, w, 100, 14, '#000', 'none', 0, 'opacity="0.25"')
     out += rr(-w / 2, -48, w, 100, 14, col, INK, 7)
-    out += txt(0, 22, text, 62, '#2a1e24', 'bold', 'middle')
+    out += txt(0, fs * 0.35, text, fs, '#2a1e24', 'bold', 'middle')
     return out + '</g>'
 
 
