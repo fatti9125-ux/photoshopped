@@ -260,3 +260,65 @@ def render_plate(svg_text, cam, ow, oh):
     im = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.encode()))).convert('RGB')
     a = texture(np.asarray(im).astype(np.float32), x0, y0, cw / ow)
     return Image.fromarray(a.astype(np.uint8))
+
+
+# ------------------------------------------------------------------ 'family jail' gag set: a phone-shaped cell + corridor to an EXIT door
+JAIL = dict(wall='#6f7486', wall2='#5f6476', brick='#585c6d', floor='#4a4d5a', floor2='#41444f', fline='#363844', phone='#1d1f27', header='#2f7f7c',
+            bar='#9aa0ad', bar2='#6c7280', door='#7a4e32', door2='#5e3a24', exitc='#2fb35a')
+CELL = dict(x0=260, x1=1420, top=260, bot=1760)
+EXIT = dict(x0=2980, x1=3460, top=820, bot=1760)
+
+
+def jail_svg():
+    c = JAIL
+    s = f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">'
+    s += f'<rect width="{W}" height="{H}" fill="{c["wall"]}"/>'
+    for j in range(0, 12):
+        y = 40 + j * 130
+        off = 0 if j % 2 else 110
+        for i in range(-1, 18):
+            x = off + i * 230
+            s += f'<rect x="{x + 6}" y="{y + 6}" width="214" height="114" rx="10" fill="{c["brick"]}" opacity="0.55"/>'
+    s += floor_tiles(1760, c['floor'], c['floor2'], c['fline'], vp=(1920, 700))
+    s += poly([(0, 1730), (W, 1730), (W, 1762), (0, 1762)], '#2f313b', 4)
+    # inside of the cell (dark), the phone body is drawn as foreground (bars + frame)
+    ce = CELL
+    s += f'<rect x="{ce["x0"]}" y="{ce["top"]}" width="{ce["x1"] - ce["x0"]}" height="{ce["bot"] - ce["top"]}" rx="90" fill="#2a2c36"/>'
+    s += f'<rect x="{ce["x0"] + 60}" y="{ce["top"] + 220}" width="{ce["x1"] - ce["x0"] - 120}" height="{ce["bot"] - ce["top"] - 260}" fill="#3a3d4a"/>'
+    # exit door with a green EXIT sign and a siren lamp
+    e = EXIT
+    s += poly([(e['x0'] - 40, e['top'] - 40), (e['x1'] + 40, e['top'] - 40), (e['x1'] + 40, e['bot']), (e['x0'] - 40, e['bot'])], c['door2'], 6)
+    s += poly([(e['x0'], e['top']), (e['x1'], e['top']), (e['x1'], e['bot']), (e['x0'], e['bot'])], c['door'], 6)
+    s += f'<circle cx="{e["x1"] - 70}" cy="{(e["top"] + e["bot"]) / 2}" r="22" fill="#e3b23c" stroke="{INK}" stroke-width="5"/>'
+    s += poly([(e['x0'] + 40, e['top'] - 230), (e['x1'] - 40, e['top'] - 230), (e['x1'] - 40, e['top'] - 90), (e['x0'] + 40, e['top'] - 90)], c['exitc'], 6)
+    s += f'<text x="{(e["x0"] + e["x1"]) / 2}" y="{e["top"] - 128}" font-family="DejaVu Sans" font-weight="bold" font-size="92" fill="#ffffff" text-anchor="middle">EXIT</text>'
+    s += speck(41, 120, 0, 0, W, 1730, '#000', 0.12) + cracks(12, 8, 0, 60, W, 1650, '#4d5160')
+    s += '<path d="M1700,0 L2500,0 L3000,1760 L1500,1760 Z" fill="#fff6d8" opacity="0.08"/>'
+    s += '</svg>'
+    return s
+
+
+def cell_front_svg(bent=False):
+    """the phone-shaped cell front: phone frame + chat header + bars (one bar bent open = the escape gap)."""
+    c = JAIL; ce = CELL
+    x0, x1, t, b = ce['x0'], ce['x1'], ce['top'], ce['bot']
+    R = 110
+    X0, X1, T0, B0 = x0 - 70, x1 + 70, t - 70, b + 30
+    outer = f'M{X0 + R},{T0} H{X1 - R} A{R},{R} 0 0 1 {X1},{T0 + R} V{B0 - R} A{R},{R} 0 0 1 {X1 - R},{B0} H{X0 + R} A{R},{R} 0 0 1 {X0},{B0 - R} V{T0 + R} A{R},{R} 0 0 1 {X0 + R},{T0} Z'
+    s = (f'<path d="{outer} M{x0 + 40},{t + 210} V{b - 30} H{x1 - 40} V{t + 210} Z" '
+         f'fill="{c["phone"]}" fill-rule="evenodd" stroke="{INK}" stroke-width="8"/>')
+    s += f'<rect x="{x0 + 40}" y="{t + 20}" width="{x1 - x0 - 80}" height="170" rx="20" fill="{c["header"]}" stroke="{INK}" stroke-width="6"/>'
+    s += f'<circle cx="{x0 + 130}" cy="{t + 105}" r="48" fill="#e7a24a" stroke="{INK}" stroke-width="5"/>'
+    s += f'<text x="{x0 + 205}" y="{t + 100}" font-family="DejaVu Sans" font-weight="bold" font-size="62" fill="#ffffff">Sharma Parivaar</text>'
+    s += f'<text x="{x0 + 205}" y="{t + 160}" font-family="DejaVu Sans" font-size="40" fill="#cfe9e6">48 members</text>'
+    n = 7
+    for k in range(n):
+        x = x0 + 90 + k * (x1 - x0 - 180) / (n - 1)
+        if bent and k == n - 1:
+            s += f'<path d="M{f(x)},{t + 210} C{f(x + 140)},{t + 700} {f(x + 140)},{b - 500} {f(x)},{b - 30}" fill="none" stroke="{INK}" stroke-width="46" stroke-linecap="round"/>'
+            s += f'<path d="M{f(x)},{t + 210} C{f(x + 140)},{t + 700} {f(x + 140)},{b - 500} {f(x)},{b - 30}" fill="none" stroke="{c["bar"]}" stroke-width="30" stroke-linecap="round"/>'
+            continue
+        s += f'<rect x="{f(x - 22)}" y="{t + 200}" width="44" height="{b - t - 220}" rx="20" fill="{c["bar"]}" stroke="{INK}" stroke-width="7"/>'
+        s += f'<rect x="{f(x - 6)}" y="{t + 220}" width="10" height="{b - t - 260}" fill="#c3c8d2" opacity="0.7"/>'
+    s += f'<rect x="{x0 + 40}" y="{t + (b - t) * 0.74 - 20}" width="{x1 - x0 - 80}" height="40" fill="{c["bar2"]}" stroke="{INK}" stroke-width="6"/>'
+    return s

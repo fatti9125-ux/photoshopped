@@ -39,6 +39,23 @@ Our cast (Bunty and Mamaji) is original.
   lip-sync driven by the VO audio (shapes held at least 2 frames, MBP on hard onsets), and small nods on stressed syllables only. There is no constant bobbing.
 - **Prop contact.** The phone sits on the table until the grab frame, then is drawn in the hand.
 
+## 2b. v3 fixes after feedback ("arm joints too visible", "show related visuals")
+
+- **Arms are one silhouette.** The upper arm, forearm and palm are unioned into one outline with a softened elbow.
+  There is no ball, ring or line at the elbow or wrist.
+- **Sleeves merge into the shirt.** A sleeve is one tube. Its outline is dropped where it runs into the shirt at the shoulder,
+  so the shirt and sleeve read as one garment, as in the reference at 0:00.625 and 2:30.875.
+- **Real-looking hands.** Hands are bigger (Bunty 0.30, Mamaji 0.27 units) with fatter fingers.
+  Each finger behind or in front of the palm has its own outline, so the gaps between fingers read. The palm-up hand is fanned open.
+- **Every narration line gets its own visual, not just a talking host:**
+  - "jail hai": a phone-shaped cell with a *Sharma Parivaar* header, Bunty behind the bars.
+  - "bhaagna mumkin hai": he slips out of a bent bar and runs to the EXIT.
+  - "khabar ek second mein": a siren, and *Bunty left the group* pops all around him. Mamaji jolts on his sofa when it pings.
+  - "jaise emergency": a red/blue emergency flash in the bedroom.
+  - "subah ho gayi hai": the sun rises in the window, with a BREAKING NEWS banner.
+  - "duniya ki har khabar": a spinning globe sends news chips into Mamaji's phone.
+  - "check kiye bagair aage bhej deta hai": the thumb skips *Check karo* and hits FORWARD, and the counter runs to 48 groups.
+
 ## 3. Deliverables in this folder
 
 | File | What |

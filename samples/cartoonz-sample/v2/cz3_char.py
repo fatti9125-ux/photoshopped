@@ -9,6 +9,7 @@ MAMAJI - "the forwarder" (adult/stout family): tall wedge head, long projecting 
 """
 import math
 import numpy as np
+import cz3_limb as L
 from cz3 import (INK, f, Rx, Ry, Rz, V, unit, Ctx, Part, ell_part, cap_part, group, ik2, taper, bez, wob_ellipse,
                  capsule2d, P)
 
@@ -38,7 +39,7 @@ CAST['bunty'] = Spec(
            ('ch', (0, -0.45, 0.0), (0.32, 0.19, 0.21), 'shirt')],
     band_y=(-0.30, -0.40),
     sh_w=0.27, sh_y=0.53, sh_r=0.10, neck_y=0.60, neck_len=0.08, neck_r=0.085,
-    upper=0.27, fore=0.25, arm_r=(0.082, 0.070, 0.058), hand=0.25, sleeve=0.50, shorts=0.62,
+    upper=0.27, fore=0.25, arm_r=(0.100, 0.084, 0.064), hand=0.30, sleeve=0.50, shorts=0.62,
     head_off=(0, -0.43, 0.03),
     head=[((0.0, -0.10, -0.02), (0.53, 0.40, 0.45)),           # wide flattened cranium
           ((-0.24, 0.13, 0.12), (0.31, 0.27, 0.30)),           # heavy right cheek (screen-left)
@@ -72,7 +73,7 @@ CAST['mamaji'] = Spec(
            ('pel', (0, 0.10, 0.02), (0.37, 0.24, 0.30), 'shirt')],    # kurta skirt over hips
     band_y=None,
     sh_w=0.34, sh_y=0.82, sh_r=0.13, neck_y=0.88, neck_len=0.10, neck_r=0.11,
-    upper=0.38, fore=0.35, arm_r=(0.10, 0.083, 0.068), hand=0.22, sleeve=1.6, shorts=1.0,
+    upper=0.38, fore=0.35, arm_r=(0.12, 0.10, 0.078), hand=0.27, sleeve=1.6, shorts=1.0,
     head_off=(0, -0.48, 0.04),
     head=[((0.0, -0.16, -0.04), (0.40, 0.46, 0.42)),            # tall wedge cranium
           ((-0.17, 0.16, 0.10), (0.30, 0.30, 0.30)),
@@ -104,7 +105,7 @@ CURL = {  # (index, middle, ring, little) curl deg pairs, thumb mode
 }
 
 
-def hand_parts(ctx, c, W, fdir, n, side, kind, key):
+def hand_parts(ctx, c, W, fdir, n, side, kind, key, structured=False):
     """3D hand: palm ellipsoid + 4 two-segment fingers + thumb. side=+1 left hand, -1 right hand."""
     L = c.hand
     fdir = unit(fdir); n = unit(n - fdir * np.dot(n, fdir))
@@ -112,12 +113,13 @@ def hand_parts(ctx, c, W, fdir, n, side, kind, key):
     curls, tm = CURL[kind]
     sk, ss = c.skin, c.skin_s
     back, front = [], []
+    digits = []
     pc = W + fdir * 0.26 * L
     Rp = np.column_stack([fdir, t, n])
-    palm = ell_part(ctx, pc, Rp, (0.30 * L, 0.27 * L, 0.11 * L), sk, ss, key + 'p', 0.03)
+    palm = ell_part(ctx, pc, Rp, (0.31 * L, 0.29 * L, 0.13 * L), sk, ss, key + 'p', 0.03)
     palm_z = pc[2]
     back.append(palm)
-    spread = 0.10 if kind in ('open', 'palmup', 'clawup') else 0.0
+    spread = 0.22 if kind in ('open', 'palmup', 'clawup') else (0.06 if kind == 'relax' else 0.0)
     for k, (c1, c2) in enumerate(curls):
         off = (0.145 - k * 0.098) * L
         base = W + fdir * 0.48 * L + t * off
@@ -126,11 +128,13 @@ def hand_parts(ctx, c, W, fdir, n, side, kind, key):
         m = base + d1 * l1
         d2 = unit(fdir * math.cos(math.radians(c1 + c2)) + n * math.sin(math.radians(c1 + c2)) + t * spread * (1.5 - k))
         tip = m + d2 * l1 * 0.85
-        r = 0.068 * L if k < 3 else 0.058 * L
+        r = 0.085 * L if k < 3 else 0.074 * L
         p1 = cap_part(ctx, base, r, m, r * 0.95, sk, ss)
         p2 = cap_part(ctx, m, r * 0.95, tip, r * 0.88, sk, ss)
-        dest = front if (m[2] + tip[2]) / 2 > palm_z + 0.06 * L else back
+        infront = (m[2] + tip[2]) / 2 > palm_z + 0.06 * L
+        dest = front if infront else back
         dest += [p1, p2]
+        digits.append(((m[2] + tip[2]) / 2, [p1, p2], infront))
     tb = W + fdir * 0.14 * L + t * 0.15 * L
     if tm == 'open':
         td = unit(t * 0.8 + fdir * 0.6); td2 = unit(t * 0.3 + fdir * 0.95)
@@ -143,11 +147,16 @@ def hand_parts(ctx, c, W, fdir, n, side, kind, key):
     else:
         td = unit(fdir * 0.65 + t * 0.35 + n * 0.55); td2 = unit(fdir * 0.9 + n * 0.3)
     tm1 = tb + td * 0.17 * L; ttip = tm1 + td2 * 0.15 * L
-    thumb = [cap_part(ctx, tb, 0.085 * L, tm1, 0.075 * L, sk, ss), cap_part(ctx, tm1, 0.075 * L, ttip, 0.065 * L, sk, ss)]
-    if (tm1[2] + ttip[2]) / 2 > palm_z + 0.02 * L:
+    thumb = [cap_part(ctx, tb, 0.10 * L, tm1, 0.088 * L, sk, ss), cap_part(ctx, tm1, 0.088 * L, ttip, 0.078 * L, sk, ss)]
+    tf = (tm1[2] + ttip[2]) / 2 > palm_z + 0.02 * L
+    if tf:
         front += thumb
     else:
         back[:0] = thumb
+    digits.append(((tm1[2] + ttip[2]) / 2, thumb, tf))
+    if structured:
+        digits.sort(key=lambda d: d[0])
+        return palm, [d[1] for d in digits if not d[2]], [d[1] for d in digits if d[2]]
     return back, front
 
 
@@ -346,32 +355,46 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
         g += group(ctx, [shoe])
         return g, max(knee[2], ank[2])
 
-    def armsvg(side, with_sleeve):
+    def armsvg_back(side):
+        return armsvg(side, True, use_torso=False)
+
+    def armsvg(side, with_sleeve, use_torso=True):
+        """single-silhouette arm: upper+fore+palm unioned with a soft elbow; sleeve tube merges into the shirt at the shoulder."""
         E, Wr, fd, n, hk, prop = arms[side]
         S = sh[side]
         r0, r1, r2 = c.arm_r
-        parts = [cap_part(ctx, S, r0, E, r1, sk, ss), cap_part(ctx, E, r1, Wr, r2, sk, ss)]
-        hb, hf = hand_parts(ctx, c, Wr, fd, n, side, hk, f'{cid}h{side}')
-        parts += hb
-        extra = ''
+        lw = ctx.lw
+        palm, dback, dfront = hand_parts(ctx, c, Wr, fd, n, side, hk, f'{cid}h{side}', structured=True)
+        armg = L.unite([cap_part(ctx, S, r0, E, r1, sk, ss).poly, cap_part(ctx, E, r1, Wr, r2, sk, ss).poly])
+        armg = L.closing(armg, r1 * ctx.s * 0.9)
+        sil = L.closing(L.G(palm.poly).union(armg), r2 * ctx.s * 0.6)
+        g = ''
+        for dg in dback:             # fingers behind the palm: each its own outline so the gaps between fingers read
+            g += group(ctx, dg, lw=lw * 0.85)
+        g += L.rim(sil, lw) + L.shaded(ctx, sil, sk, ss, r1 * ctx.s)
+        if prop == 'phone':
+            g += phone_svg(ctx, c, Wr, fd, n, side)
+        for dg in dfront:
+            g += group(ctx, dg, lw=lw * 0.85)
         if with_sleeve:
             sl = c.sleeve
             if sl <= 1.0:
                 e = S + (E - S) * sl
-                parts.append(cap_part(ctx, S, c.sh_r * 0.95, e, r0 * 1.22, c.shirt, c.shirt_s, flat=True))
-                a, b = ctx.sp(e), ctx.sp(E)
+                slv = L.unite([cap_part(ctx, S, r0 * 1.22, e, r0 * 1.24, c.shirt, c.shirt_s, flat=True).poly])
             else:
-                parts.append(cap_part(ctx, S, c.sh_r * 1.02, E, r1 * 1.30, c.shirt, c.shirt_s))
                 e = E + (Wr - E) * min(1.0, sl - 1.0)
-                parts.append(cap_part(ctx, E, r1 * 1.30, e, r2 * 1.45, c.shirt, c.shirt_s, flat=True))
-                a, b = ctx.sp(e), ctx.sp(Wr)
-            d = unit(np.array(b) - np.array(a)); nn = np.array([-d[1], d[0]]) * (r0 * 1.22 if sl <= 1 else r2 * 1.45) * ctx.s
-            extra = taper([tuple(np.array(a) + nn), tuple(np.array(a) - nn)], ctx.lw * 1.1, ends=0)
-        g = group(ctx, parts, extra=extra)
-        if prop == 'phone':
-            g += phone_svg(ctx, c, Wr, fd, n, side)
-        if hf:
-            g += group(ctx, hf)
+                slv = L.unite([cap_part(ctx, S, r0 * 1.22, E, r1 * 1.34, c.shirt, c.shirt_s).poly,
+                               cap_part(ctx, E, r1 * 1.34, e, r2 * 1.50, c.shirt, c.shirt_s, flat=True).poly])
+                slv = L.closing(slv, r1 * ctx.s * 0.9)
+            line = slv.boundary
+            # the sleeve root sits inside the shirt's shoulder ball: drop its outline there so the shoulder and sleeve read as one shape
+            bx, by = ctx.sp(sh[side] + Rc @ V(-side * 0.02, 0.01, 0))
+            line = line.difference(L.Point(bx, by).buffer(max(1.0, c.sh_r * 0.9 * ctx.s - lw * 1.3)))
+            if use_torso and torso_geom is not None:
+                hx, hy = ctx.sp(e)
+                reach = 0.80 * float(np.hypot(hx - bx, hy - by)) + r0 * 1.1 * ctx.s
+                line = line.difference(torso_geom.buffer(-lw * 1.6).intersection(L.Point(bx, by).buffer(max(1.0, reach))))
+            g += L.stroke(line, lw) + L.shaded(ctx, slv, c.shirt, c.shirt_s, r0 * ctx.s * 1.4)
         return g
 
     # ---- arm/leg ordering
@@ -392,13 +415,6 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
         hair_back.append(ell_part(ctx, C, Rh, rr, c.hair, c.hair_s, f'{cid}hc{k}', 0.035))
     if not facing_away:
         svg += group(ctx, hair_back)
-    for s in back_legs:
-        svg += leg_svgs[s][0]
-    back_arms = [s for s in (1, -1) if not arm_front(s)]
-    front_arms = [s for s in (1, -1) if arm_front(s)]
-    back_arms.sort(key=lambda s: arms[s][1][2])
-    for s in back_arms:
-        svg += armsvg(s, True)
     # ---- torso group
     tparts = []
     tparts.append(cap_part(ctx, neck0 + Rc @ V(0, 0.04, 0), c.neck_r, neck1 + Rh @ V(0, 0.02, 0), c.neck_r * 0.95, ss, None))
@@ -441,6 +457,14 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
                 q0 = ctx.sp(pk + Rc @ V(-0.04 + k * 0.05, -0.06, 0.01)); q1 = ctx.sp(pk + Rc @ V(-0.04 + k * 0.05, 0.03, 0.01))
                 textra += f'<path d="M{f(q0[0])},{f(q0[1])} L{f(q1[0])},{f(q1[1])}" stroke="{pc_}" stroke-width="{f(ctx.lw * 2.2)}" stroke-linecap="round"/>'
             textra += f'<path d="{P(pp)}" fill="{c.shirt}" stroke="{INK}" stroke-width="{f(ctx.lw * 0.9)}"/>'
+    torso_geom = L.unite([p.poly for p in tparts if p.fill == c.shirt])
+    for s in back_legs:
+        svg += leg_svgs[s][0]
+    back_arms = [s for s in (1, -1) if not arm_front(s)]
+    front_arms = [s for s in (1, -1) if arm_front(s)]
+    back_arms.sort(key=lambda s: arms[s][1][2])
+    for s in back_arms:
+        svg += armsvg_back(s)
     svg += group(ctx, tparts, extra=textra)
     for s in front_legs:
         svg += leg_svgs[s][0]
@@ -452,11 +476,9 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
     arms_mid.sort(key=lambda s: arms[s][1][2])
     for s in arms_mid:
         svg += armsvg(s, True)
-        svg += _cap(ctx, c, sh[s])
     svg += head_svg
     for s in arms_over_head:
         svg += armsvg(s, True)
-        svg += _cap(ctx, c, sh[s])
     info = dict(head=hc, wrist={s: arms[s][1] for s in arms}, ctx=ctx, Rh=Rh, ankles={s: legs[s][2] for s in legs}, pel=pel)
     return svg, info
 

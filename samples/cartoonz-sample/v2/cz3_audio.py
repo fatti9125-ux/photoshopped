@@ -88,7 +88,7 @@ for t0 in (37.1, 43.62):
 n = int(0.3 * SR); tt = T(n); add(sfx, 54.25, np.sin(2 * np.pi * 70 * tt) * env(n, .001, .08) + 0.3 * noise(n, 4) * env(n, .001, .02), 0.6)
 for k in range(5):
     add(sfx, 57.8 + k * 0.5, tone(1760, 0.15, dec=0.05), 0.12)
-t = 60.6
+t = 62.7
 while t < 64.0:
     add(sfx, t, whoosh(0.22), 0.12); t += 0.4
 # music: light plucky host bed (original, 108 bpm) under the host + forwarder parts; soft pad at night
@@ -105,6 +105,30 @@ for a, b in ((19.35, 31.5),):
     n = int((b - a) * SR); tt = T(n)
     pad = (np.sin(2 * np.pi * 110 * tt) + 0.6 * np.sin(2 * np.pi * 164.8 * tt) + 0.4 * np.sin(2 * np.pi * 220 * tt * 1.002)) * np.minimum(1, tt / 1.0) * np.minimum(1, (b - a - tt) / 0.6)
     add(mus, a, pad / 2, 0.025)
+# ---- v3 cutaway SFX
+n = int(0.6 * SR); tt = T(n)
+add(sfx, 2.32, (np.sin(2 * np.pi * 220 * tt) + 0.6 * np.sin(2 * np.pi * 331 * tt) + 0.4 * np.sin(2 * np.pi * 587 * tt)) * env(n, .001, .18), 0.22)   # cell clank
+n = int(0.4 * SR); add(sfx, 4.5, np.sin(2 * np.pi * np.cumsum(900 - 700 * T(n) / 0.4) / SR) * env(n, .01, .2), 0.12)                         # squeeze
+for t in np.arange(4.9, 7.35, 0.13):                                                                                                       # running feet
+    n = int(0.06 * SR); add(sfx, t, (np.sin(2 * np.pi * 140 * T(n)) + 0.5 * noise(n, 5)) * env(n, .001, .02), 0.30)
+add(sfx, 7.4, tone(1046, 0.15, dec=0.05), 0.08)
+for t in np.arange(9.45, 11.15, 0.5):                                                                                                      # alarm siren
+    n = int(0.5 * SR); tt = T(n)
+    add(sfx, t, np.sign(np.sin(2 * np.pi * np.cumsum(650 + 450 * tt / 0.5) / SR)) * np.minimum(1, tt / 0.02), 0.035)
+for t in (9.6, 9.95, 10.3, 10.6, 11.45):
+    add(sfx, t, tone(1320, 0.12, dec=0.04), 0.18)
+n = int(0.35 * SR); add(sfx, 11.6, np.sin(2 * np.pi * (500 + 900 * T(n)) * T(n)) * env(n, .002, .1), 0.15)                              # jolt
+for t in np.arange(29.0, 31.55, 0.6):                                                                                                      # emergency wail
+    n = int(0.6 * SR); tt = T(n)
+    add(sfx, t, np.sin(2 * np.pi * np.cumsum(700 + 500 * np.sin(np.pi * tt / 0.6)) / SR) * np.minimum(1, tt / 0.03), 0.05)
+for j, fq in enumerate((784, 988, 1175, 1568)):                                                                                            # sunrise + news sting
+    add(sfx, 47.25 + j * 0.08, tone(fq, 0.5, dec=0.2), 0.06)
+for j, fq in enumerate((523, 523, 784, 659)):
+    add(sfx, 47.6 + j * 0.14, tone(fq, 0.2, dec=0.08, h=0.6), 0.10)
+add(sfx, 57.6, whoosh(0.4), 0.15)
+n = int(0.08 * SR); add(sfx, 61.25, noise(n, 3) * env(n, .0005, .02), 0.4)                                                                # FORWARD press
+for k in range(14):
+    add(sfx, 61.3 + k * 0.08, tone(1500 + 40 * k, 0.05, dec=0.02), 0.05)
 mix = vo * 1.0 + sfx + mus
 fade = np.ones(N); m = int(0.5 * SR); fade[-m:] = np.linspace(1, 0, m)
 mix = mix * fade

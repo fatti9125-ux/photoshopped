@@ -218,3 +218,115 @@ def buzz_lines(x, y, t, s=1.0):
             r = (40 + k * 26 + 8 * math.sin(t * 40)) * s
             out += f'<path d="M{f(x + side * r)},{f(y - r * 0.5)} Q{f(x + side * (r + 14 * s))},{f(y)} {f(x + side * r)},{f(y + r * 0.5)}" fill="none" stroke="#ffe8a0" stroke-width="{f(6 * s)}" stroke-linecap="round"/>'
     return out
+
+
+def ping_from(t, t0, sx0, sy0, x, y, items, every=0.45):
+    """news chips flying from a source point (e.g. a globe) into the phone at (x,y)."""
+    out = ''
+    for k, s in enumerate(items):
+        ts = t0 + k * every
+        age = t - ts
+        if 0 <= age < 0.8:
+            u = min(1, age / 0.6); e = u * u * (3 - 2 * u)
+            arc = math.sin(e * math.pi) * (-120 - 40 * (k % 3))
+            cx, cy = sx0 + (x - sx0) * e, sy0 + (y - sy0) * e + arc
+            sc = 0.4 + 0.6 * math.sin(min(1, age / 0.15) * math.pi / 2) - 0.6 * max(0, (age - 0.6) / 0.2)
+            w = 22 * len(s) + 60
+            out += f'<g transform="translate({f(cx)},{f(cy)}) scale({f(max(0.05, sc))})">' + rr(-w / 2, -36, w, 72, 30, '#ffffff', INK, 5) + \
+                txt(0, 12, s, 30, '#c0392b', 'bold', 'middle') + '</g>'
+    return out
+
+
+def globe(t, cx, cy, R, pop_t=None):
+    sc = 1.0 if pop_t is None else pop(t, pop_t, 0.3)
+    if sc <= 0:
+        return ''
+    s = f'<g transform="translate({f(cx)},{f(cy)}) scale({f(sc)})">'
+    s += f'<circle cx="0" cy="0" r="{f(R * 1.25)}" fill="url(#glow)" opacity="0.6"/>'
+    s += f'<clipPath id="gl"><circle cx="0" cy="0" r="{f(R)}"/></clipPath><circle cx="0" cy="0" r="{f(R)}" fill="#3f8fd2" stroke="{INK}" stroke-width="7"/>'
+    s += '<g clip-path="url(#gl)">'
+    off = (t * 0.25) % 1.0
+    blobs = [(-0.5, -0.35, 0.35, 0.22), (0.1, -0.1, 0.28, 0.38), (0.55, 0.35, 0.3, 0.2), (-0.2, 0.5, 0.25, 0.15), (0.8, -0.5, 0.2, 0.15)]
+    for rep in (-2, -1, 0):
+        for bx, by, rx, ry in blobs:
+            x = (bx + (off + rep) * 2.0) * R
+            s += f'<ellipse cx="{f(x)}" cy="{f(by * R)}" rx="{f(rx * R)}" ry="{f(ry * R)}" fill="#5cb85c" stroke="#2f6f2f" stroke-width="4"/>'
+    s += f'<ellipse cx="{f(-0.35 * R)}" cy="{f(-0.4 * R)}" rx="{f(0.3 * R)}" ry="{f(0.18 * R)}" fill="#ffffff" opacity="0.25"/></g>'
+    s += f'<ellipse cx="0" cy="0" rx="{f(R * 1.35)}" ry="{f(R * 0.35)}" fill="none" stroke="#e8b43a" stroke-width="8" transform="rotate(-18)"/>'
+    s += txt(0, R + 70, 'DUNIYA KI KHABAR', 40, '#ffffff', 'bold', 'middle', f'stroke="{INK}" stroke-width="2"')
+    return s + '</g>'
+
+
+def siren_tint(t, t0, rate=4.0, a=0.20):
+    if t < t0:
+        return ''
+    red = int((t - t0) * rate) % 2 == 0
+    col = '#ff2a2a' if red else '#2a5bff'
+    return f'<rect width="{SW}" height="{SH}" fill="{col}" opacity="{a}"/>'
+
+
+def chip(t, t0, x, y, text, col='#8a4b14', bg='#fbe3c5', size=34):
+    s = pop(t, t0, 0.2)
+    if s <= 0:
+        return ''
+    w = size * 0.62 * len(text) + 60
+    return (f'<g transform="translate({f(x)},{f(y)}) scale({f(s)}) rotate({f(-4 + 8 * ((hash(text) % 3) / 2))})">' + rr(-w / 2, -40, w, 80, 40, bg, INK, 5) +
+            txt(0, 12, text, size, col, 'bold', 'middle') + '</g>')
+
+
+def news_banner(t, t0):
+    """TV-news style 'BREAKING' graphic (original)."""
+    s = pop(t, t0, 0.25)
+    if s <= 0:
+        return ''
+    out = f'<g transform="translate(0,{f((1 - s) * 260)})">'
+    out += rr(80, 760, 430, 92, 6, '#d62c2c', INK, 6) + txt(295, 823, 'BREAKING NEWS', 46, '#ffffff', 'bold', 'middle')
+    out += rr(80, 852, 1760, 118, 6, '#ffd23f', INK, 6) + txt(960, 932, 'SUBAH HO GAYI HAI !!', 76, '#2a1e24', 'bold', 'middle')
+    tk = 'Suraj nikal aaya  •  Murga bol chuka  •  Sabko phool bhejna anivarya  •  '
+    x = 1840 - ((t - t0) * 260) % 1500
+    out += f'<clipPath id="tk"><rect x="80" y="970" width="1760" height="62"/></clipPath><rect x="80" y="970" width="1760" height="62" fill="#1d2b4a" stroke="{INK}" stroke-width="5"/>'
+    out += f'<g clip-path="url(#tk)">' + txt(x, 1012, tk * 2, 32, '#ffffff', 'normal') + '</g>'
+    return out + '</g>'
+
+
+def sun_window(t, t0, x0=660, y0=340, w=540, h=640):
+    """world-space: a cartoon sun rising inside the bedroom window glass."""
+    u = min(1.0, max(0.0, (t - t0) / 1.6)); e = u * u * (3 - 2 * u)
+    cy = y0 + h * 0.95 - e * h * 0.55
+    s = f'<clipPath id="wn"><rect x="{x0}" y="{y0}" width="{w}" height="{h}"/></clipPath><g clip-path="url(#wn)">'
+    s += f'<rect x="{x0}" y="{y0}" width="{w}" height="{h}" fill="#ffb86b" opacity="{f(0.75 * e)}"/>'
+    cx = x0 + w * 0.5
+    for k in range(10):
+        a = k * math.pi / 5 + t * 0.6
+        s += f'<path d="M{f(cx + math.cos(a) * 120)},{f(cy + math.sin(a) * 120)} L{f(cx + math.cos(a) * 190)},{f(cy + math.sin(a) * 190)}" stroke="#ffe14d" stroke-width="18" stroke-linecap="round"/>'
+    s += f'<circle cx="{f(cx)}" cy="{f(cy)}" r="100" fill="#ffd23f" stroke="{INK}" stroke-width="7"/>'
+    s += f'<path d="M{f(cx - 40)},{f(cy - 10)} q12,-14 24,0 M{f(cx + 16)},{f(cy - 10)} q12,-14 24,0 M{f(cx - 34)},{f(cy + 30)} q34,30 68,0" fill="none" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>'
+    s += f'<path d="M{x0},{y0 + h * 0.75} L{x0 + 160},{y0 + h * 0.66} L{x0 + 340},{y0 + h * 0.74} L{x0 + w},{y0 + h * 0.63} L{x0 + w},{y0 + h} L{x0},{y0 + h} Z" fill="#163a2a" stroke="{INK}" stroke-width="5"/>'
+    return s + '</g>'
+
+
+def chat_forward(t, t0):
+    """'check' vs 'forward': the thumb skips the check and hits FORWARD; counter climbs."""
+    X, Y = 650, 30
+    inner = bubble(X + 40, Y + 200, 540, 200, ['CHAND PE CHAI KI', 'DUKAAN KHUL GAYI!!', '100% sach, sabko bhejo'], name='Unknown forward', ncol='#7f8c8d', time='6:10')
+    press = t0 + 0.75
+    # buttons
+    gone = min(1.0, max(0.0, (t - press - 0.1) / 0.35))
+    cy = Y + 520 + gone * 600
+    inner += f'<g opacity="{f(1 - gone)}" transform="rotate({f(gone * 35)},{X + 180},{f(cy)})">' + rr(X + 60, cy - 50, 240, 100, 30, '#c7c1b6', INK, 5) + \
+        txt(X + 180, cy + 12, 'Check karo', 32, '#5d564c', 'bold', 'middle') + '</g>'
+    sc = 1.0 + (0.15 * math.sin(min(1, max(0, (t - press) / 0.25)) * math.pi))
+    inner += f'<g transform="translate({X + 450},{Y + 520}) scale({f(sc)})">' + rr(-140, -60, 280, 120, 36, '#2fb35a', INK, 6) + \
+        txt(0, 16, 'FORWARD', 44, '#ffffff', 'bold', 'middle') + '</g>'
+    if t >= press:
+        n = min(48, int(1 + (t - press) * 40))
+        inner += rr(X + 60, Y + 640, 500, 90, 20, '#ffffff', '#b9ad99', 3) + txt(X + 310, Y + 700, f'Forwarded to {n} groups', 34, '#1e8449', 'bold', 'middle')
+        inner += fwd_burst(t, press, X + 450, Y + 500, n=5, life=0.7, every=0.3)
+    # thumb coming from below
+    u = min(1.0, max(0.0, (t - t0) / 0.6))
+    ty = 1200 - u * 560 + (25 if press <= t < press + 0.15 else 0)
+    if t > press + 0.5:
+        ty += (t - press - 0.5) * 900
+    thumb = (f'<g transform="translate({X + 470},{f(ty)}) rotate(-12)"><path d="M-70,400 L-70,60 Q-70,-10 0,-10 Q70,-10 70,60 L70,400 Z" fill="#c3875a" stroke="{INK}" stroke-width="7"/>'
+             f'<path d="M-40,40 Q0,10 40,40 L40,90 Q0,110 -40,90 Z" fill="#e8c9a6" stroke="{INK}" stroke-width="4"/></g>')
+    return phone_frame(inner + thumb, 'Mamaji', 'typing...', avatar='#c9c4bd')
