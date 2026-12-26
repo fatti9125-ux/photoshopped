@@ -73,3 +73,9 @@ def stroke(lines, lw):
 
 def unite(polys):
     return unary_union([G(p) for p in polys if len(p) > 2])
+
+
+def ring(g, lw):
+    """outline as a filled band OUTSIDE the shape (no ink under the fill): a clipped re-draw of it shows no seam."""
+    d = gpath(g.buffer(lw, 8).difference(g))
+    return f'<path d="{d}" fill="{INK}" fill-rule="evenodd"/>' if d else ''

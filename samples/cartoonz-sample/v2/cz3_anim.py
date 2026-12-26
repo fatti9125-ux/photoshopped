@@ -60,12 +60,39 @@ def blend(A, B, t):
         pr = (b if t > 0.5 else a).get('prop')
         if pr:
             o['prop'] = pr
+        ga, gb = a.get('grip'), b.get('grip')
+        if ga and gb:
+            o['grip'] = blend_grip(ga, gb, t)
+        elif (gb if t > 0.5 else ga):
+            o['grip'] = gb if t > 0.5 else ga
         out[nm] = o
     for nm in ('legL', 'legR'):
         a, b = A[nm], B[nm]
         out[nm] = dict(foot=mix(a['foot'], b['foot'], t), lift=a['lift'] + (b['lift'] - a['lift']) * t,
                        pole=mix(a['pole'], b['pole'], t), toe=mix(a['toe'], b['toe'], t))
     return out
+
+
+def _num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def blend_grip(a, b, t):
+    """V3: interpolate a held-prop controller (position, screen normal, up, hold...) so the hand and the phone move as one."""
+    o = {}
+    for k in set(a) | set(b):
+        x, y = a.get(k), b.get(k)
+        if x is None or y is None:
+            o[k] = y if t > 0.5 else x
+            if o[k] is None:
+                o.pop(k)
+        elif _num(x) and _num(y):
+            o[k] = x + (y - x) * t
+        elif isinstance(x, tuple) and isinstance(y, tuple) and len(x) == len(y) and all(_num(q) for q in x + y):
+            o[k] = mix(x, y, t)
+        else:
+            o[k] = y if t > 0.5 else x
+    return o
 
 
 def ease_back(t, s=1.25):

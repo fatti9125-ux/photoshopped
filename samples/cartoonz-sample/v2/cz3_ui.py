@@ -322,11 +322,19 @@ def chat_forward(t, t0):
         n = min(48, int(1 + (t - press) * 40))
         inner += rr(X + 60, Y + 640, 500, 90, 20, '#ffffff', '#b9ad99', 3) + txt(X + 310, Y + 700, f'Forwarded to {n} groups', 34, '#1e8449', 'bold', 'middle')
         inner += fwd_burst(t, press, X + 450, Y + 500, n=5, life=0.7, every=0.3)
-    # thumb coming from below
-    u = min(1.0, max(0.0, (t - t0) / 0.6))
-    ty = 1200 - u * 560 + (25 if press <= t < press + 0.15 else 0)
+    # macro insert: the thumb enters from the bottom frame edge attached to an out-of-frame hand; its pad lands ON the
+    # FORWARD button centre (1100, 550) and the UI changes only after that contact frame
+    u = min(1.0, max(0.0, (t - t0) / 0.6)); e = u * u * (3 - 2 * u)
+    ty = 1300 - e * 738                     # tip at ty - 10 -> 552 at rest on the button
+    sq = 0.96 if press <= t < press + 0.15 else 1.0
     if t > press + 0.5:
-        ty += (t - press - 0.5) * 900
-    thumb = (f'<g transform="translate({X + 470},{f(ty)}) rotate(-12)"><path d="M-70,400 L-70,60 Q-70,-10 0,-10 Q70,-10 70,60 L70,400 Z" fill="#c3875a" stroke="{INK}" stroke-width="7"/>'
-             f'<path d="M-40,40 Q0,10 40,40 L40,90 Q0,110 -40,90 Z" fill="#e8c9a6" stroke="{INK}" stroke-width="4"/></g>')
-    return phone_frame(inner + thumb, 'Mamaji', 'typing...', avatar='#c9c4bd')
+        ty += (t - press - 0.5) * 1100
+    thumb = (f'<g transform="translate({X + 452},{f(ty)}) rotate(-10) scale({f(sq)})">'
+             f'<ellipse cx="90" cy="640" rx="230" ry="260" fill="#c3875a" stroke="{INK}" stroke-width="7"/>'
+             f'<path d="M-62,520 L-62,60 Q-62,-10 0,-10 Q62,-10 62,60 L62,520 Z" fill="#c3875a" stroke="{INK}" stroke-width="7"/>'
+             f'<path d="M-34,36 Q0,10 34,36 L34,86 Q0,104 -34,86 Z" fill="#e8c9a6" stroke="{INK}" stroke-width="4"/>'
+             f'<path d="M-40,250 Q0,270 40,250" fill="none" stroke="{INK}" stroke-width="5" stroke-linecap="round"/></g>')
+    if press <= t < press + 0.25:          # contact ring on the button
+        k = (t - press) / 0.25
+        thumb = f'<circle cx="{X + 450}" cy="{Y + 520}" r="{f(60 + 90 * k)}" fill="none" stroke="#2fb35a" stroke-width="{f(10 * (1 - k) + 1)}" opacity="{f(1 - k)}"/>' + thumb
+    return phone_frame(inner, 'Mamaji', 'typing...', avatar='#c9c4bd') + thumb

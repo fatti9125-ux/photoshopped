@@ -14,7 +14,8 @@ import cz3_char as CH
 from cz3_char import build, CAST
 from cz3_poses import POSES, arm
 from cz3_anim import Track, FaceTrack, LipSync, FPS
-from cz3 import f
+from cz3 import f, Ry, V
+import cz3_grip as GR
 
 VO = sys.argv[1]
 OUT = sys.argv[2]
@@ -31,8 +32,28 @@ POSES['sit_groggy'] = dict(POSES['sit'], lean=10, head=(0, 14, 6),
 POSES['sit_tap'] = dict(POSES['sit_phone'], armR=arm((-0.30, 0.34, 0.62), pole=(0.6, 1.0, -0.3), palm=(0.0, 0.0, -1.0), hand='point', fdir=(0.4, -0.2, 0.2)))
 POSES['judge_fist_up'] = dict(armR=arm((0.20, -0.30, 0.45), pole=(0.6, 1.0, -0.2), palm=(-0.4, 0.0, 0.8), hand='fist'), lean=-6, head=(0, -4, 0))
 POSES['judge_point'] = dict(armR=arm((0.10, 0.10, 0.98), pole=(0.6, 1.0, -0.3), palm=(-0.3, 0.3, 0.6), hand='point'), lean=10, head=(0, 4, 0))
-POSES['grip_bars'] = dict(armL=arm((0.36, -0.12, 0.66), pole=(0.8, 0.6, -0.2), palm=(-0.2, 0.0, -1.0), hand='grip', fdir=(-0.1, -1.0, 0.0)),
-                          armR=arm((0.36, -0.06, 0.66), pole=(0.8, 0.6, -0.2), palm=(-0.2, 0.0, -1.0), hand='grip', fdir=(-0.1, -1.0, 0.0)), lean=4, head=(0, 6, 0))
+# hands on the cell bars: wrists placed exactly on the bars either side of his face (bars at x = 677 / 1003 when he stands at 840)
+BAR_X = [350 + k * 163.33 for k in range(7)]
+POSES['grip_bars'] = dict(armL=dict(wt=((1003 - 840) / 380, -1.10, 0.30), pole=(0.8, 0.6, -0.2), palm=(0.0, 0.0, 1.0), hand='fist', fdir=(0.0, -1.0, 0.0)),
+                          armR=dict(wt=((677 - 840) / 380, -1.06, 0.30), pole=(0.8, 0.6, -0.2), palm=(0.0, 0.0, 1.0), hand='fist', fdir=(0.0, -1.0, 0.0)),
+                          lean=4, head=(0, 6, 0))
+
+
+def bar_grip_fg(t, infos):
+    """V3 contact: the curled fingers wrap the FRONT of the bar (drawn over it); palm and thumb stay behind the bar."""
+    out = ''
+    for info in infos:
+        ctx = info['ctx']
+        for side in (1, -1):
+            px, py = ctx.sp(info['wrist'][side] + V(0, -0.13, 0.0))
+            bx = min(BAR_X, key=lambda x: abs(x - px))
+            if abs(bx - px) > 45:
+                continue
+            for k in range(4):
+                y = py - 38 + k * 19
+                out += f'<rect x="{f(bx - 37)}" y="{f(y)}" width="74" height="22" rx="11" fill="#d8956a" stroke="#120e16" stroke-width="5"/>'
+            out += f'<path d="M{f(bx - 30)},{f(py + 42)} Q{f(bx)},{f(py + 50)} {f(bx + 30)},{f(py + 42)}" fill="none" stroke="#120e16" stroke-width="4"/>'
+    return out
 
 
 def mirror(p):
@@ -81,6 +102,81 @@ def bunty_wt_to_table(lean_drop=0.0):
     return ((PHONE_TABLE[0] - EDGE_X) / BSC, (PHONE_TABLE[1] - 10 - SIT_ROOT) / BSC, 0.25)
 
 
+# ------------------------------------------------------------------ V3 prop contact: the phone is one object, owned by the table or by a hand
+TBL_X1 = (Z.TABLE['x1'] - EDGE_X) / BSC
+TBL_TOP = (Z.TABLE['top'] - SIT_ROOT) / BSC
+PH_H = GR.PHONE['h'] * CAST['bunty'].hand
+LIT, DARK = ('glow', '#bfe9ff'), ('glow', '#20242e')
+TABLE_G = dict(at=(TBL_X1 + 0.03 - PH_H / 2, TBL_TOP - 0.013, 0.22), s=(0.0, -1.0, 0.36), up=(0.0, 0.0, -1.0), aim=0.0, a=12.0, yk=0.0,
+               kv=-0.11, curl='phone', open='relax', edge='bottom', side_dir=(1.0, 0.0, 0.0), screen=LIT)
+TABLE_LOOK = TABLE_G['at']
+
+
+def tg(**k):
+    d = dict(TABLE_G); d.update(k); return d
+
+
+def held(yaw, at, s=(0.0, 0.0, -1.0), up=(1.0, 0.0, 0.0), **k):
+    """a hand-held phone posed in body space, stored in root space so keys blend straight from the table pose."""
+    R = Ry(yaw)
+    d = dict(at=tuple(R @ V(*at)), s=tuple(R @ V(*s)), up=tuple(R @ V(*up)), aim=0.35, a=12.0, yk=0.0, kv=-0.02, curl='wrap', open='relax',
+             edge='bottom', side_dir=(0.0, 1.0, 0.0), screen=LIT)
+    d.update(k); return d
+
+
+def mheld(**k):     # Mamaji: side-edge grip in body space
+    d = dict(frame='body', s=(0.0, 0.0, -1.0), up=(0.0, -1.0, 0.0), aim=0.35, a=25.0, yk=-0.22, kv=0.0, curl='wrap', open='relax', edge='side', screen=LIT)
+    d.update(k); return d
+
+
+def rest_off(cid, pose, nm, grip):
+    """offset that parks the hand at its resting spot while the grip controller already tracks the prop (hold = 0)."""
+    side = 1 if nm == 'armL' else -1
+    _, i0 = build(cid, 0, 0, 1.0, pose, {})
+    _, i1 = build(cid, 0, 0, 1.0, dict(pose, **{nm: dict(grip=dict(grip, hold=1.0))}), {})
+    return tuple(float(x) for x in (i0['wrist'][side] - i1['wrist'][side]))
+
+
+READ_P = (-0.22, -0.86, 0.46)
+B_READ_YAW = -30
+B_READ = held(B_READ_YAW, READ_P)
+B_READ_LOOK = tuple(Ry(B_READ_YAW) @ V(*READ_P))
+SIT_REST = dict(POSES['sit_groggy'], yaw=-25)
+B_OFF = rest_off('bunty', SIT_REST, 'armR', tg())
+M_P = (-0.32, -1.16, 0.62)
+M_READ = mheld(at=M_P)
+M_TEXT = mheld(at=(-0.08, -1.12, 0.62))
+M_SHOW = mheld(at=(-0.46, -1.30, 0.66), s=(0.05, 0.10, 1.0), up=(1.0, 0.0, 0.0), aim=0.0, a=12.0, yk=0.0, kv=-0.02, edge='bottom', side_dir=(0.0, 1.0, 0.0),
+               screen=('forward', '#efe7da'))
+M_REF = dict(ref=True, a=25.0, yk=-0.22, kv=0.0, curl='wrap', open='relax')
+M_LOFF = rest_off('mamaji', dict(POSES['sit'], yaw=18, armR=dict(grip=M_TEXT, pole=(0.5, 1.0, -0.2))), 'armL', M_REF)
+
+
+def mlook(yaw, at):
+    return tuple(Ry(yaw) @ V(*at))
+
+
+def mpose(armR, armL=None, **k):
+    d = dict(POSES['sit'], armR=dict(grip=armR, pole=(0.5, 1.0, -0.2)), **k)
+    if armL is not None:
+        d['armL'] = dict(grip=armL, pole=(0.5, 1.0, -0.2))
+    return d
+
+
+def table_phone(t):
+    """the same phone object while it lies on the bedside table (identical size / transform as the grip)."""
+    from cz3 import Ctx
+    ctx = Ctx(EDGE_X, SIT_ROOT, BSC)
+    g = TABLE_G
+    P = V(*g['at'])
+    u, v, sn = GR.phone_frame(P, V(*g['s']), V(*g['up']), V(*g['side_dir']))
+    ua, wa = GR.phone_axes(u, v, g)
+    buzz = 27.5 <= t < GRAB_T
+    jx = math.sin(t * 95) * 4 if buzz else 0
+    jy = math.cos(t * 77) * 1.5 if buzz else 0
+    return f'<g transform="translate({f(jx)},{f(jy)})">' + GR.phone_svg(ctx, CAST['bunty'], P, ua, wa, sn, LIT if buzz else DARK) + '</g>'
+
+
 # ------------------------------------------------------------------ shots
 def A(cid, x, y, sc, keys, faces, talk=False, rot=None, seed=1, **kw):
     d = dict(cid=cid, x=x, y=y, sc=sc, track=Track(cid, keys), face=FaceTrack(faces, seed), talk=talk, rot=rot)
@@ -96,7 +192,7 @@ def shots():
     S.append(dict(t0=0.0, t1=2.3, set='room_day', cam=(700, 905, 1950),
                   actors=[host([(0.0, 'neutral', {'yaw': 22}), (0.25, 'talk_palm', {'yaw': 22}, 8)], [(0.0, 'happy')])]))
     # "...ek aisi jail hai" -> visual: Bunty locked inside a phone-shaped cell
-    S.append(dict(t0=2.3, t1=4.45, set='jail', cam=(90, 190, 2300), fg=lambda t: Z.cell_front_svg(False),
+    S.append(dict(t0=2.3, t1=4.45, set='jail', cam=(90, 190, 2300), fg=lambda t: Z.cell_front_svg(False), fg_i=bar_grip_fg,
                   actors=[A('bunty', 840, 1720, BSC, [(2.3, 'grip_bars', {'yaw': 0}), (3.3, 'grip_bars', {'yaw': 0, 'head': (0, 14, -6)}, 14, 'io')],
                             [(2.3, 'sobbing', {'eyes': 'sad', 'look': 'cam'}), (3.3, 'sobbing')], seed=11)],
                   over=lambda t: U.chip(t, 2.6, 1560, 200, 'Parivaar Jail', '#ffffff', '#2f7f7c', 44)))
@@ -120,9 +216,9 @@ def shots():
     mmx0, msc0 = 1975, 330
     mroot0 = Z.SOFA['seat'] + CAST['mamaji'].hip_h * 0.58 * msc0
     S.append(dict(t0=11.2, t1=13.3, set='living', cam=(1110, 540, 1750),
-                  actors=[A('mamaji', mmx0, mroot0, msc0, [(11.2, 'sit_phone', {'yaw': 18}), (11.6, 'sit_phone', {'yaw': 18, 'lean': -14, 'head': (0, -10, 0)}, 4),
-                                                           (12.3, 'sit_phone', {'yaw': 18, 'lean': 8, 'head': (0, 26, 0)}, 7)],
-                            [(11.2, 'calm', {'look': (0.0, 0.7)}), (11.6, 'surprise', {'look': (0.0, 0.7)}), (12.3, 'furious', {'look': (0.0, 0.8)})], seed=14, glow=0.0)],
+                  actors=[A('mamaji', mmx0, mroot0, msc0, [(11.2, mpose(M_READ), {'yaw': 18}), (11.6, mpose(M_READ), {'yaw': 18, 'lean': -14, 'head': (0, -10, 0)}, 4),
+                                                           (12.3, mpose(M_READ), {'yaw': 18, 'lean': 8, 'head': (0, 26, 0)}, 7)],
+                            [(11.2, 'calm', {'look': mlook(18, M_P)}), (11.6, 'surprise', {'look': mlook(18, M_P)}), (12.3, 'furious', {'look': mlook(18, M_P)})], seed=14, glow=0.0)],
                   over=lambda t: U.chip(t, 11.45, 1240, 360, 'Bunty left the group')))
     # --- phone insert: 'left the group'
     S.append(dict(t0=13.3, t1=16.2, ui=lambda t: U.chat_left_group(t, 13.3)))
@@ -156,65 +252,76 @@ def shots():
                   over_world=lambda t: (U.zzz(t, 2600, 1150, 1.3) if t < 28.2 else '') + phone_on_table(t),
                   over=lambda t: (U.siren_tint(t, 29.0, 5.0, 0.16) + U.chip(t, 29.2, 1500, 160, 'EMERGENCY?!', '#ffffff', '#d62c2c', 44)) if t >= 29.0 else ''))
     # --- sits up on the bed edge, shaky reach, grab (hand contact), phone to face
-    sit_keys = [(31.6, 'sit_groggy', {'yaw': -25}), (32.45, 'sit', {'yaw': -40, 'head': (-25, 12, 0)}, 8),
-                (33.2, dict(POSES['sit'], armL=dict(wt=bunty_wt_to_table(), pole=(0.4, 0.6, -0.6), palm=(0.0, 1.0, 0.1), hand='open'), lean=24),
-                 {'yaw': -62, 'head': (-10, 18, 0)}, 14, 'io'),
-                (GRAB_T, dict(POSES['sit'], armL=dict(wt=bunty_wt_to_table(), pole=(0.4, 0.6, -0.6), palm=(0.0, 1.0, 0.1), hand='grip', prop='phone',
-                                                      fdir=(-0.6, 0.2, 0.6)), lean=24), {'yaw': -62, 'head': (-10, 18, 0)}, 1),
-                (34.75, 'sit_phone', {'yaw': -30}, 11, 'io')]
+    rest = dict(grip=tg(hold=0.0, off=B_OFF), pole=(0.4, 0.6, -0.6))
+    sit_keys = [(31.6, dict(POSES['sit_groggy'], armR=rest), {'yaw': -25}),
+                (32.45, dict(POSES['sit'], armR=rest), {'yaw': -40, 'head': (-25, 12, 0)}, 8),
+                # reach: eyes already on the phone, shoulder leans, open hand travels to the reachable (bottom) edge
+                (33.2, dict(POSES['sit'], armR=dict(grip=tg(hold=0.0, off=(0.15, 0.0, 0.06)), pole=(0.4, 0.6, -0.6)), lean=16),
+                 {'yaw': -60, 'head': (-12, 12, 0)}, 14, 'io'),
+                (33.85, dict(POSES['sit'], armR=dict(grip=tg(hold=0.0, off=(0.03, -0.02, 0.01)), pole=(0.4, 0.6, -0.6)), lean=18),
+                 {'yaw': -62, 'head': (-12, 14, 0)}, 6, 'io'),
+                # finger contact + grip closure on the table BEFORE any lift
+                (34.0, dict(POSES['sit'], armR=dict(grip=tg(hold=1.0), pole=(0.4, 0.6, -0.6)), lean=18), {'yaw': -62, 'head': (-12, 14, 0)}, 3, 'io'),
+                (GRAB_T, dict(POSES['sit'], armR=dict(grip=tg(hold=1.0), pole=(0.4, 0.6, -0.6)), lean=18), {'yaw': -62, 'head': (-12, 14, 0)}, 1),
+                # lift + rotate: the hand carries the phone along an arc into the one-hand reading hold (screen to his eyes)
+                (34.4, dict(POSES['sit'], armR=dict(grip=B_READ, pole=(0.5, 1.0, -0.2))), {'yaw': B_READ_YAW, 'head': (0, 22, 0)}, 14, 'io')]
     S.append(dict(t0=31.6, t1=37.0, set='room_night', night=True, cam=(1880, 760, 1600), fg=lambda t: '',
                   actors=[A('bunty', EDGE_X, SIT_ROOT, BSC, sit_keys,
-                            [(31.6, 'sleepy'), (32.45, 'surprise', {'look': (-1.0, 0.4)}), (33.2, 'terrified', {'mouth': 'clench', 'look': (-1.0, 0.8)}),
-                             (35.4, 'confused', {'eyes': 'squint', 'look': (0.0, 0.5)})], seed=4, shake=(33.2, 36.6, 0.018), glow=34.6)],
-                  over_world=lambda t: phone_on_table(t)))
+                            [(31.6, 'sleepy'), (32.45, 'surprise', {'look': TABLE_LOOK}), (33.2, 'terrified', {'mouth': 'clench', 'look': TABLE_LOOK}),
+                             (34.6, 'terrified', {'mouth': 'clench', 'look': B_READ_LOOK}), (35.4, 'confused', {'eyes': 'squint', 'look': B_READ_LOOK})],
+                            seed=4, shake=(GRAB_T, 36.6, 0.012), glow=34.9)],
+                  over_world=lambda t: phone_on_table(t, actor_has_it=True)))
     S.append(dict(t0=37.0, t1=40.35, ui=lambda t: U.chat_flower(t, 37.0, None)))
-    S.append(dict(t0=40.35, t1=42.35, set='room_night', night=True, cam=(2120, 640, 1050),
-                  actors=[A('bunty', EDGE_X, SIT_ROOT, BSC, [(40.35, 'sit_phone', {'yaw': -30}), (41.2, 'sit_phone', {'yaw': -30, 'head': (0, 22, -7)}, 10, 'io')],
-                            [(40.35, 'confused', {'eyes': 'squint', 'look': (0.0, 0.5)}), (41.2, 'skeptical', {'look': (0.0, 0.6)})], seed=6, glow=0.0)]))
+    S.append(dict(t0=40.35, t1=42.35, set='room_night', night=True, cam=(1990, 770, 1000),
+                  actors=[A('bunty', EDGE_X, SIT_ROOT, BSC, [(40.35, dict(POSES['sit'], armR=dict(grip=B_READ, pole=(0.5, 1.0, -0.2))), {'yaw': B_READ_YAW, 'head': (0, 22, 0)}),
+                                                             (41.2, dict(POSES['sit'], armR=dict(grip=B_READ, pole=(0.5, 1.0, -0.2))), {'yaw': B_READ_YAW, 'head': (0, 24, -7)}, 10, 'io')],
+                            [(40.35, 'confused', {'eyes': 'squint', 'look': B_READ_LOOK}), (41.2, 'skeptical', {'look': B_READ_LOOK})], seed=6, glow=0.0)]))
     S.append(dict(t0=42.35, t1=47.1, ui=lambda t: U.chat_flower(t, 37.0, 43.62)))
     S.append(dict(t0=47.1, t1=49.55, set='room_night', night=True, cam=(180, 240, 1450),
                   over_world=lambda t: U.sun_window(t, 47.2), over=lambda t: U.news_banner(t, 47.6)))
     # --- deadpan to camera: he says the punchline himself (lip-sync on)
     S.append(dict(t0=49.55, t1=53.35, set='room_night', night=True, cam=(1980, 760, 1250),
                   actors=[A('bunty', EDGE_X, SIT_ROOT, BSC,
-                            [(49.55, 'sit_phone', {'yaw': -12, 'head': (12, 0, 0)}), (50.35, 'sit_phone_show', {'yaw': -8, 'head': (6, -4, 3)}, 8),
-                             (52.3, 'sit_phone_show', {'yaw': -8, 'head': (6, 6, -6)}, 9, 'io')],
-                            [(49.55, 'deadpan', {'look': 'cam'}), (50.35, 'skeptical', {'look': 'cam'}), (52.3, 'deadpan', {'look': 'cam'})],
-                            talk=True, seed=7, glow=0.0, screen='#ff8fc4')]))
+                            [(49.55, dict(POSES['sit'], armR=dict(grip=held(-12, READ_P), pole=(0.5, 1.0, -0.2))), {'yaw': -12, 'head': (0, 20, 0)}),
+                             (50.35, dict(POSES['sit'], armR=dict(grip=held(-8, (-0.34, -0.92, 0.50), s=(0.05, 0.10, 1.0), up=(1.0, 0.0, 0.0), aim=0.0,
+                                                                            screen=('flower', '#ff8fc4')), pole=(0.5, 1.0, -0.2))), {'yaw': -8, 'head': (6, -4, 3)}, 10, 'io'),
+                             (52.3, dict(POSES['sit'], armR=dict(grip=held(-8, (-0.34, -0.92, 0.50), s=(0.05, 0.10, 1.0), up=(1.0, 0.0, 0.0), aim=0.0,
+                                                                           screen=('flower', '#ff8fc4')), pole=(0.5, 1.0, -0.2))), {'yaw': -8, 'head': (6, 6, -6)}, 9, 'io')],
+                            [(49.55, 'deadpan', {'look': tuple(Ry(-12) @ V(*READ_P))}), (50.2, 'deadpan', {'look': 'cam'}), (50.9, 'skeptical', {'look': 'cam'}),
+                             (52.3, 'deadpan', {'look': 'cam'})],
+                            talk=True, seed=7, glow=None)]))
     # --- the forwarder
     mmx, msc2 = 1975, 330
     mroot = Z.SOFA['seat'] + CAST['mamaji'].hip_h * 0.58 * msc2
     S.append(dict(t0=53.35, t1=57.6, set='living', cam=(1110, 540, 1750),
-                  actors=[A('mamaji', mmx, mroot, msc2, [(53.35, 'sit_phone', {'yaw': 18}), (55.0, 'sit_tap', {'yaw': 18}, 6)],
-                            [(53.35, 'smug', {'look': (0.0, 0.7)}), (55.0, 'happy', {'look': (0.0, 0.7)})], seed=9, glow=0.0)],
+                  actors=[A('mamaji', mmx, mroot, msc2, [(53.35, mpose(M_READ, dict(M_REF, hold=0.0, off=M_LOFF)), {'yaw': 18}),
+                                                         (54.6, mpose(M_TEXT, dict(M_REF, hold=0.0, off=M_LOFF)), {'yaw': 14, 'head': (0, 22, 0)}, 8, 'io'),
+                                                         (55.0, mpose(M_TEXT, dict(M_REF, hold=1.0)), {'yaw': 14, 'head': (0, 24, 0)}, 7, 'io')],
+                            [(53.35, 'smug', {'look': mlook(18, M_P)}), (54.6, 'happy', {'look': mlook(14, M_TEXT['at'])})], seed=9, glow=0.0)],
                   over=lambda t: U.title_stamp(t, 54.25, 'THE FORWARDER')))
     S.append(dict(t0=57.6, t1=60.5, set='living', cam=(1150, 560, 1650),
                   actors=[A('mamaji', mmx, mroot, msc2,
-                            [(57.6, 'sit_phone', {'yaw': 18}), (58.0, 'sit_phone', {'yaw': 18, 'head': (0, 24, 0)}, 6)],
-                            [(57.6, 'surprise', {'look': (0.0, 0.7)}), (58.6, 'happy', {'look': (0.0, 0.7)})], seed=10, glow=0.0, pings=57.85, src=(330, 330))],
+                            [(57.6, mpose(M_READ), {'yaw': 18, 'head': (0, 10, 0)}), (58.0, mpose(M_READ), {'yaw': 18, 'head': (0, 24, 0)}, 6)],
+                            [(57.6, 'surprise', {'look': mlook(18, M_P)}), (58.6, 'happy', {'look': mlook(18, M_P)})], seed=10, glow=0.0, pings=57.85, src=(330, 330))],
                   over=lambda t: U.globe(t, 330, 330, 190, 57.65)))
     S.append(dict(t0=60.5, t1=62.6, ui=lambda t: U.chat_forward(t, 60.5)))
     S.append(dict(t0=62.6, t1=DUR, set='living', cam=(1150, 560, 1650),
                   actors=[A('mamaji', mmx, mroot, msc2,
-                            [(62.6, 'sit_tap', {'yaw': 18}), (62.9, 'sit_tap', {'yaw': 10, 'head': (8, -6, 4)}, 8)],
-                            [(62.6, 'smug', {'look': (0.0, 0.7)}), (62.9, 'smug', {'look': 'cam', 'brows': (0.6, 0.0, 1.2)})], seed=10, glow=0.0, burst=62.7)]))
+                            [(62.6, mpose(M_SHOW), {'yaw': 10, 'lean': 2}), (62.9, mpose(M_SHOW), {'yaw': 10, 'lean': 4, 'head': (6, -4, 4)}, 8)],
+                            [(62.6, 'smug', {'look': 'cam'}), (62.9, 'smug', {'look': 'cam', 'brows': (0.6, 0.0, 1.2)})], seed=10, glow=None, burst=62.7)]))
     return S
 
 
-def phone_on_table(t):
+def phone_on_table(t, actor_has_it=False):
     if t >= GRAB_T:
         return ''
     x, y = PHONE_TABLE
-    buzz = 27.5 <= t < GRAB_T
-    jx = math.sin(t * 95) * 5 if buzz else 0
-    jy = math.cos(t * 77) * 2 if buzz else 0
-    scr = '#bfe9ff' if buzz else '#20242e'
-    s = f'<g transform="translate({f(jx)},{f(jy)})"><path d="M{x - 50},{y + 6} L{x - 30},{y - 12} L{x + 52},{y - 12} L{x + 36},{y + 6} Z" fill="#20242e" stroke="#120e16" stroke-width="5"/>'
-    s += f'<path d="M{x - 40},{y + 2} L{x - 27},{y - 8} L{x + 42},{y - 8} L{x + 30},{y + 2} Z" fill="{scr}"/></g>'
+    buzz = 27.5 <= t < min(GRAB_T, 33.85)
+    out = '' if actor_has_it else table_phone(t)
     if buzz:
-        s += f'<ellipse cx="{x}" cy="{y - 30}" rx="140" ry="90" fill="#bfe9ff" opacity="{f(0.16 + 0.08 * math.sin(t * 20))}"/>'
-        s += U.buzz_lines(x, y - 10, t, 1.3)
-    return s
+        out += f'<ellipse cx="{x}" cy="{y - 30}" rx="140" ry="90" fill="#bfe9ff" opacity="{f(0.12 + 0.06 * math.sin(t * 20))}"/>'
+        out += U.buzz_lines(x, y - 10, t, 1.3)
+    return out
 
 
 SHOTS = shots()
@@ -251,11 +358,14 @@ def actor_svg(a, t, k):
     F = a['face'].at(t)
     if a.get('shake') and a['shake'][0] <= t < a['shake'][1]:
         amp = a['shake'][2]
-        for nm in ('armL',):
+        for nm in ('armL', 'armR'):
             d = dict(pose[nm])
-            key = 'wt' if 'wt' in d else 'w'
-            d[key] = (d[key][0] + amp * math.sin(t * 71), d[key][1] + amp * math.sin(t * 53 + 1), d[key][2])
-            pose[nm] = d
+            g = d.get('grip')
+            if g and not g.get('ref') and g.get('hold', 1.0) >= 0.999:
+                g = dict(g); at = g['at']
+                g['at'] = (at[0] + amp * math.sin(t * 71), at[1] + amp * math.sin(t * 53 + 1), at[2])
+                d['grip'] = g
+                pose[nm] = d
     if a['talk']:
         e = LS.energy(t)
         if e > 0.07:
@@ -295,17 +405,21 @@ def frame(i):
         bg = plate(k, s).copy()
         body = ''
         glows = []
+        infos = []
         for a in s.get('actors', []):
             sv, info = actor_svg(a, t, k)
+            infos.append(info)
             body += sv
-            if a.get('glow') is not None and t >= a['glow'] and a['rot'] is None:
-                wx, wy = info['ctx'].sp(info['wrist'][1])
-                glows.append((wx, wy))
-            if a.get('pings') is not None or a.get('burst') is not None:
-                wx, wy = info['ctx'].sp(info['wrist'][1])
-                s['_phone'] = (wx, wy)
+            if a.get('glow') is not None and t >= a['glow'] and a['rot'] is None and info.get('phone') is not None:
+                ps = info['phone_s']
+                if ps is not None and ps[2] < 0.2:        # screen faces the actor: light his face side, not the camera
+                    glows.append(info['phone'])
+            if (a.get('pings') is not None or a.get('burst') is not None) and info.get('phone') is not None:
+                s['_phone'] = info['phone']
         if 'fg' in s:
             body += s['fg'](t)
+        if 'fg_i' in s:
+            body += s['fg_i'](t, infos)
         if 'over_world' in s:
             body += s['over_world'](t)
         lay = rgba(wrap(body, s['cam']))
@@ -319,9 +433,9 @@ def frame(i):
             Y, X = np.mgrid[0:OH, 0:OW].astype(np.float32)
             for wx, wy in glows:
                 px, py = (wx - x0) * sx, (wy - y0) * sx
-                r = 170 * sx
-                g = np.exp(-((X - px) ** 2 + (Y - py) ** 2) / (2 * r * r))[..., None]
-                im = im + g * np.array([70, 95, 120], np.float32) * (0.55 if s.get('night') else 0.25)
+                r = 95 * sx
+                g = np.exp(-((X - px) ** 2 + (Y - py + 40 * sx) ** 2) / (2 * r * r))[..., None]
+                im = im + g * np.array([70, 95, 120], np.float32) * (0.40 if s.get('night') else 0.18)
         ov = ''
         if 'over' in s:
             ov += s['over'](t)
@@ -332,7 +446,7 @@ def frame(i):
                 if a.get('pings') is not None:
                     ov += U.ping_from(t, a['pings'], *a['src'], px, py, ['BREAKING!!', 'SACH YA JHOOTH?', 'Sabko bhejo', 'Chand pe chai!', 'Aliens aa gaye'], 0.5)
                 if a.get('burst') is not None and t >= a['burst']:
-                    ov += U.fwd_burst(t, a['burst'], px, py, n=5, life=0.8, every=0.4)
+                    ov += U.fwd_burst(t, a['burst'], px + 70 * sx, py - 40 * sx, n=5, life=0.8, every=0.4)
         if ov:
             o = rgba(f'<svg xmlns="http://www.w3.org/2000/svg" width="{OW}" height="{OH}">{U.DEFS}{ov}</svg>')
             oa = o[..., 3:4] / 255.0

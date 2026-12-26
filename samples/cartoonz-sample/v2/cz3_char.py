@@ -10,6 +10,7 @@ MAMAJI - "the forwarder" (adult/stout family): tall wedge head, long projecting 
 import math
 import numpy as np
 import cz3_limb as L
+import cz3_grip as GR
 from cz3 import (INK, f, Rx, Ry, Rz, V, unit, Ctx, Part, ell_part, cap_part, group, ik2, taper, bez, wob_ellipse,
                  capsule2d, P)
 
@@ -102,15 +103,21 @@ CURL = {  # (index, middle, ring, little) curl deg pairs, thumb mode
     'pinch': ([(42, 52), (70, 80), (76, 84), (80, 88)], 'pinch'),
     'flat': ([(0, 0), (0, 0), (0, 0), (4, 4)], 'side'),
     'clawup': ([(30, 40), (25, 40), (30, 40), (35, 45)], 'open'),
+    'phone': ([(16, 24), (12, 24), (14, 26), (20, 30)], 'grip'),     # fingers across the phone back, tips curl in
+    'wrap': ([(40, 52), (36, 52), (38, 54), (44, 56)], 'grip'),      # short wrap: knuckles at the edge, tips hook onto the back
 }
 
 
-def hand_parts(ctx, c, W, fdir, n, side, kind, key, structured=False):
-    """3D hand: palm ellipsoid + 4 two-segment fingers + thumb. side=+1 left hand, -1 right hand."""
+def hand_parts(ctx, c, W, fdir, n, side, kind, key, structured=False, curls=None, tdir=None, thumb_pts=None):
+    """3D hand: palm ellipsoid + 4 two-segment fingers + thumb. side=+1 left hand, -1 right hand.
+    Grip overrides (V3): curls = explicit curl list, tdir = thumb-side axis, thumb_pts = (mid, tip) world points."""
     L = c.hand
     fdir = unit(fdir); n = unit(n - fdir * np.dot(n, fdir))
     t = unit(np.cross(n, fdir)) * (-side)        # thumb direction (see docs in cz3 notes)
-    curls, tm = CURL[kind]
+    if tdir is not None:
+        t = unit(tdir - fdir * np.dot(tdir, fdir) - n * np.dot(tdir, n))
+    cl, tm = CURL[kind]
+    curls = curls or cl
     sk, ss = c.skin, c.skin_s
     back, front = [], []
     digits = []
@@ -147,6 +154,8 @@ def hand_parts(ctx, c, W, fdir, n, side, kind, key, structured=False):
     else:
         td = unit(fdir * 0.65 + t * 0.35 + n * 0.55); td2 = unit(fdir * 0.9 + n * 0.3)
     tm1 = tb + td * 0.17 * L; ttip = tm1 + td2 * 0.15 * L
+    if thumb_pts is not None:
+        tm1, ttip = thumb_pts
     thumb = [cap_part(ctx, tb, 0.10 * L, tm1, 0.088 * L, sk, ss), cap_part(ctx, tm1, 0.088 * L, ttip, 0.078 * L, sk, ss)]
     tf = (tm1[2] + ttip[2]) / 2 > palm_z + 0.02 * L
     if tf:
@@ -154,6 +163,8 @@ def hand_parts(ctx, c, W, fdir, n, side, kind, key, structured=False):
     else:
         back[:0] = thumb
     digits.append(((tm1[2] + ttip[2]) / 2, thumb, tf))
+    if structured == 'grip':
+        return palm, [d[1] for d in digits[:-1]], thumb
     if structured:
         digits.sort(key=lambda d: d[0])
         return palm, [d[1] for d in digits if not d[2]], [d[1] for d in digits if d[2]]
@@ -309,17 +320,58 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
     chest_c = pel + Rc @ V(0, -c.sh_y * 0.75, 0)
     armlen = c.upper + c.fore
     arms = {}
-    for side, nm in ((1, 'armL'), (-1, 'armR')):
+    grips = {}
+    eye = hc + Rh @ V(0, 0.02, 0.35)
+
+    def _is_ref(sd):
+        return bool(pose.get('armL' if sd == 1 else 'armR', {}).get('grip', {}).get('ref'))
+    for side in sorted((1, -1), key=lambda sd: 1 if _is_ref(sd) else 0):
+        nm = 'armL' if side == 1 else 'armR'
         ap = pose.get(nm, {})
+        pole = Rc @ unit(_mir(ap.get('pole', (0.25, 0.0, -1.0)), side))
+        g = ap.get('grip')
+        if g and (not g.get('ref') or -side in grips):
+            # ---- V3 prop contact: solve the hand FROM the phone, then IK the arm to that wrist
+            if g.get('ref'):
+                pg = grips[-side]
+                Pp, u, v, s_ = pg['P'], pg['u'], -pg['v'], pg['s']
+            else:
+                at = V(*g['at'])
+                fr = g.get('frame', 'root')
+                Pp = (chest_c + Rc @ at) if fr == 'chest' else (root + Rb @ at if fr == 'body' else root + at)
+                sv = unit(V(*g.get('s', (0.0, 0.0, -1.0))))
+                upv = V(*g.get('up', (0.0, -1.0, 0.0)))
+                if fr == 'body':
+                    sv, upv = Rb @ sv, Rb @ upv
+                aim = g.get('aim', 0.0)
+                if aim > 0:
+                    sv = unit(sv * (1 - aim) + unit(eye - Pp) * aim)
+                u, v, s_ = GR.phone_frame(Pp, sv, upv, (Rc @ V(side, 0, 0)) if g.get('side_dir') is None else V(*g['side_dir']))
+            Wt, fdir, n, tdir, tp = GR.hand_from_phone(c, Pp, u, v, s_, g)
+            hold = float(g.get('hold', 1.0))
+            off = V(*g.get('off', (0.0, 0.0, 0.0))) * (1 - hold)
+            E, Wr = ik2(sh[side], Wt + off, c.upper, c.fore, pole)
+            gap = float(np.linalg.norm(Wr - (Wt + off))) * ctx.s
+            if hold >= 0.999 and not g.get('ref'):
+                Pp = Pp + (Wr - Wt)          # held: the phone is carried by the hand, never left behind
+                gap = 0.0
+            shift = Wr - Wt
+            tm, tt = tp[0] + shift, tp[1] + shift
+            if hold < 1:
+                tt = tt + v * 0.14 * c.hand * (1 - hold) - s_ * 0.10 * c.hand * (1 - hold)
+            co, cp = CURL[g.get('open', 'open')][0], CURL[g.get('curl', 'phone')][0]
+            curls = [(a0 + (a1 - a0) * hold, b0 + (b1 - b0) * hold) for (a0, b0), (a1, b1) in zip(co, cp)]
+            arms[side] = (E, Wr, fdir, n, 'phone', 'grip')
+            ua, wa = GR.phone_axes(u, v, g if not g.get('ref') else grips[-side]['g'])
+            grips[side] = dict(g=(g if not g.get('ref') else grips[-side]['g']), ua=ua, wa=wa, P=Pp, u=u, v=v, s=s_, tdir=tdir, tp=(tm, tt), curls=curls, screen=g.get('screen', ('glow', '#bfe3f2')),
+                               ref=bool(g.get('ref')), gap=gap, hold=hold)
+            continue
         if 'wt' in ap:        # world-space wrist target (for prop / table contact)
             T = V(*ap['wt'])
         else:
             T = sh[side] + Rc @ (_mir(ap.get('w', (0.10, 0.92, 0.10)), side) * armlen)
-        pole = Rc @ unit(_mir(ap.get('pole', (0.25, 0.0, -1.0)), side))
         E, Wr = ik2(sh[side], T, c.upper, c.fore, pole)
         fd = Wr - E
-        if 'bend' in ap:      # wrist bend toward palm side
-            pass
         n = Rc @ unit(_mir(ap.get('palm', (-1.0, 0.0, 0.25)), side))
         if 'fdir' in ap:
             fd = Rc @ _mir(ap['fdir'], side)
@@ -359,23 +411,27 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
         return armsvg(side, True, use_torso=False)
 
     def armsvg(side, with_sleeve, use_torso=True):
-        """single-silhouette arm: upper+fore+palm unioned with a soft elbow; sleeve tube merges into the shirt at the shoulder."""
+        """single-silhouette arm: upper+fore+palm unioned with a soft elbow; sleeve tube merges into the shirt at the shoulder.
+        Grip arms return (under_phone, phone, over_phone) so the phone sits between palm-back and the front fingers."""
         E, Wr, fd, n, hk, prop = arms[side]
         S = sh[side]
         r0, r1, r2 = c.arm_r
         lw = ctx.lw
-        palm, dback, dfront = hand_parts(ctx, c, Wr, fd, n, side, hk, f'{cid}h{side}', structured=True)
+        gp = grips.get(side)
+        if gp:
+            palm, fingers, thumb = hand_parts(ctx, c, Wr, fd, n, side, 'phone', f'{cid}h{side}', structured='grip',
+                                              curls=gp['curls'], tdir=gp['tdir'], thumb_pts=gp['tp'])
+            dback, dfront = [], []
+        else:
+            palm, dback, dfront = hand_parts(ctx, c, Wr, fd, n, side, hk, f'{cid}h{side}', structured=True)
         armg = L.unite([cap_part(ctx, S, r0, E, r1, sk, ss).poly, cap_part(ctx, E, r1, Wr, r2, sk, ss).poly])
         armg = L.closing(armg, r1 * ctx.s * 0.9)
         sil = L.closing(L.G(palm.poly).union(armg), r2 * ctx.s * 0.6)
+        body = L.rim(sil, lw) + L.shaded(ctx, sil, sk, ss, r1 * ctx.s)
         g = ''
         for dg in dback:             # fingers behind the palm: each its own outline so the gaps between fingers read
             g += group(ctx, dg, lw=lw * 0.85)
-        g += L.rim(sil, lw) + L.shaded(ctx, sil, sk, ss, r1 * ctx.s)
-        if prop == 'phone':
-            g += phone_svg(ctx, c, Wr, fd, n, side)
-        for dg in dfront:
-            g += group(ctx, dg, lw=lw * 0.85)
+        sleeve = ''
         if with_sleeve:
             sl = c.sleeve
             if sl <= 1.0:
@@ -394,8 +450,33 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
                 hx, hy = ctx.sp(e)
                 reach = 0.80 * float(np.hypot(hx - bx, hy - by)) + r0 * 1.1 * ctx.s
                 line = line.difference(torso_geom.buffer(-lw * 1.6).intersection(L.Point(bx, by).buffer(max(1.0, reach))))
-            g += L.stroke(line, lw) + L.shaded(ctx, slv, c.shirt, c.shirt_s, r0 * ctx.s * 1.4)
-        return g
+            sleeve = L.stroke(line, lw) + L.shaded(ctx, slv, c.shirt, c.shirt_s, r0 * ctx.s * 1.4)
+        if not gp:
+            g += body
+            if prop == 'phone':
+                g += phone_svg(ctx, c, Wr, fd, n, side)
+            for dg in dfront:
+                g += group(ctx, dg, lw=lw * 0.85)
+            return g + sleeve
+        # ---- grip layering, decided by which face of the phone the camera sees
+        fing = ''.join(group(ctx, dg, lw=lw * 0.85) for dg in fingers)
+        thb = group(ctx, thumb, lw=lw * 0.85)
+        ph = '' if gp['ref'] else GR.phone_svg(ctx, c, gp['P'], gp['ua'], gp['wa'], gp['s'], gp['screen'])
+        sz = gp['s'][2]
+        pcx, pcy = ctx.sp(Wr + unit(fd) * 0.26 * c.hand)
+        cidc = ctx.id()
+        pref = gp if not gp['ref'] else grips[-side]
+        h_, w_, d_ = GR.phone_dims(c)
+        cor = [ctx.sp(pref['P'] + pref['ua'] * a_ * h_ / 2 + pref['wa'] * b_ * w_ / 2 + pref['s'] * e_ * d_ / 2) for a_ in (-1, 1) for b_ in (-1, 1) for e_ in (-1, 1)]
+        area = __import__('shapely.geometry', fromlist=['MultiPoint']).MultiPoint(cor).convex_hull.buffer(lw * 1.2)
+        area = area.intersection(L.Point(pcx, pcy).buffer(0.80 * c.hand * ctx.s))
+        clip = f'<clipPath id="g{cidc}"><path d="{L.gpath(area)}"/></clipPath>'
+        palm_over = clip + f'<g clip-path="url(#g{cidc})">{L.ring(sil, lw) + L.shaded(ctx, sil, sk, ss, r1 * ctx.s)}</g>'
+        if gp['hold'] < 0.5 or abs(sz) < 0.25:        # approaching / phone edge-on: the hand is in front of the slab
+            return body + sleeve, ph, palm_over + fing + thb
+        if sz < 0:      # camera sees the phone BACK: thumb behind the phone, palm-back + wrapped fingers in front of it
+            return thb + body + sleeve, ph, palm_over + fing
+        return body + sleeve + fing, ph, thb       # camera sees the SCREEN: palm/fingers behind, thumb over the screen edge
 
     # ---- arm/leg ordering
     def arm_front(side):
@@ -460,8 +541,8 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
     torso_geom = L.unite([p.poly for p in tparts if p.fill == c.shirt])
     for s in back_legs:
         svg += leg_svgs[s][0]
-    back_arms = [s for s in (1, -1) if not arm_front(s)]
-    front_arms = [s for s in (1, -1) if arm_front(s)]
+    back_arms = [s for s in (1, -1) if not arm_front(s) and s not in grips]
+    front_arms = [s for s in (1, -1) if arm_front(s) or s in grips]
     back_arms.sort(key=lambda s: arms[s][1][2])
     for s in back_arms:
         svg += armsvg_back(s)
@@ -472,14 +553,28 @@ def build(cid, x, y, scale, pose=None, face=None, light=(-0.55, -0.83), uid='c',
     head_svg, hinfo = build_head(ctx, c, cid, hc, Rh, F, hair_back if facing_away else None)
     arms_over_head = [s for s in front_arms if (max(arms[s][0][2], arms[s][1][2]) > hc[2] + 0.12 and arms[s][1][1] < hc[1] + 0.6)
                       or (arms[s][1][1] < neck1[1] and arms[s][1][2] > hc[2] - 0.12)]
+    arms_over_head += [s for s in grips if s in front_arms and s not in arms_over_head and grips[s]['P'][1] < neck1[1]]   # phone at the ear: over the head
+    if any(s in grips for s in arms_over_head):       # a two-hand grip is drawn as one unit
+        arms_over_head = sorted(set(arms_over_head) | set(grips))
     arms_mid = [s for s in front_arms if s not in arms_over_head]
     arms_mid.sort(key=lambda s: arms[s][1][2])
-    for s in arms_mid:
-        svg += armsvg(s, True)
+
+    def emit(sides):
+        out = ''
+        for s in sides:
+            if s not in grips:
+                out += armsvg(s, True)
+        gs = [s for s in sides if s in grips]
+        if gs:
+            parts = {s: armsvg(s, True) for s in gs}
+            out += ''.join(parts[s][0] for s in gs) + ''.join(parts[s][1] for s in gs) + ''.join(parts[s][2] for s in gs)
+        return out
+    svg += emit(arms_mid)
     svg += head_svg
-    for s in arms_over_head:
-        svg += armsvg(s, True)
-    info = dict(head=hc, wrist={s: arms[s][1] for s in arms}, ctx=ctx, Rh=Rh, ankles={s: legs[s][2] for s in legs}, pel=pel)
+    svg += emit(arms_over_head)
+    pg = next((grips[s] for s in grips if not grips[s]['ref']), None)
+    info = dict(phone=(ctx.sp(pg['P']) if pg else None), phone_s=(pg['s'] if pg else None),
+                grip_gap=max([g_['gap'] for g_ in grips.values() if g_['hold'] >= 0.999] or [0.0]), head=hc, wrist={s: arms[s][1] for s in arms}, ctx=ctx, Rh=Rh, ankles={s: legs[s][2] for s in legs}, pel=pel)
     return svg, info
 
 
