@@ -41,7 +41,7 @@ All times are **Pakistan Standard Time (UTC+5)**. When you schedule in Postiz, M
 | 29 Dec | Tue | 9:30 pm | Post 3: Winter skincare mistakes, Don't / Do (carousel) | ⏳ To make |
 | 31 Dec | Thu | none | No feed post. Story at 4 pm: "2027 skin goals?" question box | |
 | 2 Jan | Sat | 9:30 pm | Post 4: Sunscreen myths in winter (chat-style carousel) | ⏳ To make |
-| 3 Jan | Sun | 8:45 pm | Reel 04 | ⏳ To make |
+| 3 Jan | Sun | 8:45 pm | Reel 04: Pink Clay Mask, weekly clay reset (AI model) | ✅ Ready, `reel-04-pink-clay-mask/` |
 | 5 Jan | Tue | 9:30 pm | Post 5: Ingredients "periodic table" (carousel) | ⏳ To make |
 
 ## The 30 + 60 rule (on every post day)

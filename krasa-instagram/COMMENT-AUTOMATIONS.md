@@ -226,6 +226,31 @@ Saare bundles: https://krasa.pk/collections/bundels
 🚚 Cash on Delivery all over Pakistan
 ```
 
+## Rule 8: CLAY (for Reel 04)
+**Keywords:** `clay, clay mask, pink clay, pink mask, mask, link`
+
+**Public replies:**
+1. `Pink Clay Mask ka link aap ke DM mein hai 🩷`
+2. `DM check karein 💌 Link aur how-to-use wahan hai ✨`
+3. `Sent! 🩷 Weekly clay reset day mubarak 😄`
+
+**DM:**
+```
+Hi! 🩷 Here's the KRASA Pink Clay Mask:
+https://krasa.pk/products/krasa-pink-clay-mask
+
+Rs 1,250 · Cash on Delivery all over Pakistan 🚚
+
+How to use (1–2 times a week):
+1️⃣ Wash your face and pat dry
+2️⃣ Spread a thin, even layer. Skip the eyes & lips
+3️⃣ Leave on for about 10 minutes (don't let it crack)
+4️⃣ Rinse with lukewarm water, then moisturise 💧
+
+Tip: in winter, follow with Rose Glow Hydration Gel at night 🌙
+https://krasa.pk/products/krasa-rose-glow-hydration-gel
+```
+
 ---
 
 ## Checks
